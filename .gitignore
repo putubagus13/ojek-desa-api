@@ -1,0 +1,19 @@
+# dependencies & build
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# secrets — jangan pernah di-commit (gunakan .env.example sebagai acuan)
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# logs
+*.log
+pnpm-debug.log*
