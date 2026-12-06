@@ -5,7 +5,7 @@ Dibangun dengan NestJS + TypeScript (strict), Prisma + PostgreSQL, dan Redis.
 
 - Kebutuhan produk: [`../ojek-desa-docs/PRD.md`](../ojek-desa-docs/PRD.md)
 - Aturan kode: [`CLAUDE.md`](CLAUDE.md) dan [`../CLAUDE.md`](../CLAUDE.md)
-- Status: Sprint **S1** selesai (auth, user, shift, audit). Berikutnya S2 (data master & tarif).
+- Status: Sprint **S2** selesai (data master, tarif, pengaturan). Berikutnya S3 (customer dan order).
 
 ## Prasyarat
 
@@ -23,7 +23,7 @@ pnpm install
 cp .env.example .env           # lalu isi JWT_ACCESS_SECRET dan SEED_OWNER_PASSWORD (lihat Konfigurasi)
 docker compose up -d           # PostgreSQL + Redis
 pnpm prisma migrate dev        # buat tabel
-pnpm prisma db seed            # akun OWNER pertama (aman dijalankan berulang)
+pnpm prisma db seed            # akun OWNER pertama + data master bila berkasnya ada (aman diulang)
 pnpm start:dev                 # http://localhost:3000
 ```
 
@@ -70,6 +70,8 @@ Jika ada yang salah, aplikasi berhenti dan menyebut nama variabelnya (nilainya t
 | `JWT_ACCESS_SECRET`                                     | Kunci access token, minimal 32 karakter acak (`openssl rand -base64 48`). Nilai contoh `change-me…` ditolak di production                   |
 | `TRUST_PROXY`                                           | Jumlah reverse proxy tepercaya (`false`, `true`, atau angka). Wajib diisi benar di belakang proxy agar rate limit dan audit memakai IP asli |
 | `RATE_LIMIT_PER_MINUTE` / `LOGIN_RATE_LIMIT_PER_MINUTE` | Batas request per IP per menit (bawaan 120 / 20)                                                                                            |
+| `ROUTING_PROVIDER` / `ROUTING_BASE_URL`                 | Layanan rute untuk jarak antar patokan (bawaan: OSRM demo publik; **pasang sendiri untuk production**, lihat runbook)                       |
+| `SEED_MASTER_DATA_FILE`                                 | Opsional: lokasi berkas data master untuk seed (bawaan `prisma/seed-data/master-data.json`)                                                 |
 | `SEED_OWNER_USERNAME` / `SEED_OWNER_PASSWORD`           | Hanya dibaca `prisma db seed`                                                                                                               |
 
 ## Struktur
@@ -123,7 +125,39 @@ Error tak terduga selalu menjadi `500 INTERNAL_ERROR` generik; isi aslinya hanya
 | `COORDINATOR` | Melihat shift                                          |
 | Semua peran   | `/auth/me`, `/shifts/current`, `/shifts`               |
 
+## Data master, tarif, dan pengaturan
+
+Alur menyiapkan data awal:
+
+1. **Isi data master** (zona dan patokan) lewat API, atau lewat berkas seed (di bawah).
+2. **Hitung jarak**: `POST /api/v1/landmarks/distances/recompute` (OWNER). Jarak antar patokan dihitung lewat OSRM; koreksi yang salah dengan `PATCH /api/v1/landmark-distances` (tidak tertimpa hitung ulang).
+3. **Atur tarif** di `PUT /api/v1/settings` (OWNER). Perubahan langsung berlaku untuk quote berikutnya, dan riwayatnya (siapa, kapan, nilai lama → baru, alasan) ada di `GET /api/v1/settings/history`.
+4. **Minta tarif**: `POST /api/v1/tariff/quote` dengan pasangan patokan, atau `distanceMeters` untuk titik bebas.
+
+Tarif dihitung oleh fungsi murni `tariff.calculator.ts` dari pengaturan `tariff.*` (nilai bawaan dari PRD 6.3, fee talangan Rp2.000, batas talangan Rp100.000). Perhatikan bahwa tarif **melonjak di batas zona** (10,0 km = Rp27.500, 10,1 km ≈ Rp38.000); itu konsekuensi rumus PRD.
+
+### Berkas data master untuk seed
+
+Salin contohnya lalu isi dengan data desa:
+
+```bash
+cp prisma/seed-data/master-data.example.json prisma/seed-data/master-data.json
+pnpm prisma db seed
+```
+
+Yang dibutuhkan:
+
+| Data        | Isi                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Zona**    | `code` singkat unik (huruf/angka, maks 4; dipakai di tombol bot), `name`, dan `neighbors` (kode zona yang berbatasan langsung; relasinya otomatis dua arah) |
+| **Patokan** | `name`, `lat` dan `lng` (tekan lama lokasi di Google Maps atau klik kanan di OpenStreetMap lalu salin koordinatnya), dan `zone` (kode zona)                 |
+
+Tips: pilih titik di tepi jalan yang bisa dilalui motor karena jarak dihitung lewat rute jalan; sertakan tempat yang sering disebut customer (pasar, sekolah, puskesmas, balai desa, warung besar, pangkalan ojek); setiap zona minimal punya satu patokan. Seed aman diulang: data yang sudah ada diperbarui dan yang tidak ada di berkas **tidak dihapus**. Kesalahan isi berkas (kode dobel, tetangga tak dikenal, koordinat 0,0) dilaporkan sekaligus dan seed berhenti. Jarak tidak diisi seed; hitung lewat langkah 2.
+
 ## Pemecahan masalah
+
+- **Server uji lama masih berjalan di port 3000** (permintaan dijawab build lama, mis. `404` pada rute baru). Cek dengan `lsof -nP -iTCP:3000 -sTCP:LISTEN`, lalu hentikan proses `node dist/main` yang tersisa. Saat uji manual, jalankan dengan `PORT=3100` agar tidak bentrok.
+- **`ROUTING_UNAVAILABLE` saat hitung ulang jarak.** Layanan OSRM tidak terjangkau. Alasan teknisnya ada di log API; lihat bagian OSRM di `../ojek-desa-docs/runbook.md`.
 
 - **`pnpm install` sukses tetapi aplikasi/test crash (`Segmentation fault`, kode 139) di macOS.** Binary prebuilt `argon2` tidak cocok dengan mesin tertentu. Kompilasi dari source: `npm_config_build_from_source=true pnpm rebuild argon2` (butuh Xcode Command Line Tools).
 - **Port 5432 atau 6379 sudah dipakai proyek lain.** Isi `POSTGRES_PORT` / `REDIS_PORT` di `.env`, lalu samakan port di `DATABASE_URL` / `REDIS_URL`, dan jalankan ulang `docker compose up -d`.

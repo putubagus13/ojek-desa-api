@@ -7,6 +7,26 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Sprint S2: data master, tarif, dan pengaturan.
+
+### Added
+
+- **Tarif** (FR-TRF-02, FR-TRF-03): `POST /tariff/quote` dari pasangan patokan atau jarak manual (`distanceMeters`) untuk titik bebas, dengan rincian dan penanda luar zona. Fungsi murni `calculateFare` memakai bilangan bulat (faktor luar zona dalam persen) dan lolos kelima contoh PRD. Layanan TITIP dan MAKAN menyertakan fee dan batas talangan.
+- **Pengaturan** (FR-TRF-01, FR-SET-01): `GET`/`PUT /settings` dengan nilai bawaan, batas nilai, dan pemeriksaan antar-pengaturan. Fee talangan Rp2.000 dan batas talangan Rp100.000 bisa diubah. `GET /settings/history` menampilkan catatan perubahan (siapa, kapan, nilai lama → baru, alasan opsional).
+- **Zona** (FR-MST-01): `GET/POST /zones`, `PATCH/DELETE /zones/:id`. Relasi tetangga selalu dua arah; zona yang masih punya patokan tidak bisa dihapus.
+- **Patokan** (FR-MST-02): `GET/POST /landmarks`, `PATCH/DELETE /landmarks/:id`, koordinat dibulatkan ke 6 desimal, daftar diurutkan alfabet tanpa membedakan huruf.
+- **Jarak** (FR-MST-03, FR-MST-04): `POST /landmarks/distances/recompute` (satu permintaan ke OSRM untuk seluruh matriks), `GET`/`PATCH /landmark-distances`. Jarak berarah; koreksi manual tidak tertimpa hitung ulang; layanan routing yang gagal tidak mengubah data.
+- Model `AppSetting`, `Zone`, `ZoneNeighbor`, `Landmark`, `LandmarkDistance`, dan enum `ServiceType`.
+- `prisma db seed` memuat zona dan patokan dari berkas JSON bila ada (templat: `prisma/seed-data/master-data.example.json`).
+- Env baru: `ROUTING_PROVIDER` (hanya `osrm`), `ROUTING_BASE_URL`, `SEED_MASTER_DATA_FILE` (opsional).
+
+### Notes
+
+- Server OSRM publik (bawaan) hanya untuk pengembangan; API mencatat peringatan bila dipakai di production. Prosedur OSRM self-host ada di `../ojek-desa-docs/runbook.md`.
+- ORS (OpenRouteService) belum didukung.
+
 ## [0.2.0] - 2026-12-06
 
 Sprint S1: auth, user, shift, dan audit.
