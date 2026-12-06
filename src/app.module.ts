@@ -28,6 +28,7 @@ import { ShiftsModule } from './modules/shifts/shifts.module';
 import { TariffModule } from './modules/tariff/tariff.module';
 import { UsersModule } from './modules/users/users.module';
 import { ZonesModule } from './modules/zones/zones.module';
+import { DriversModule } from './modules/drivers/drivers.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -73,6 +74,7 @@ const reflector = new Reflector();
     ZonesModule,
     LandmarksModule,
     CustomersModule,
+    DriversModule,
     OrdersModule,
     HealthModule,
   ],

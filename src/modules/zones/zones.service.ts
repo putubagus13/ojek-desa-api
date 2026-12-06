@@ -32,12 +32,16 @@ const zoneNotFound = (): NotFoundException =>
 const codeTaken = (): ConflictException =>
   new ConflictException({ code: ERROR_CODES.ZONE_CODE_TAKEN, message: 'Kode zona sudah dipakai' });
 
-const zoneInUse = (landmarkCount: number, orderCount: number): ConflictException =>
+const zoneInUse = (
+  landmarkCount: number,
+  orderCount: number,
+  driverCount: number,
+): ConflictException =>
   new ConflictException({
     code: ERROR_CODES.ZONE_IN_USE,
     message:
-      'Zona masih dipakai patokan atau order. Pindahkan atau hapus patokannya terlebih dulu; zona yang sudah dipakai order tidak bisa dihapus.',
-    details: { landmarkCount, orderCount },
+      'Zona masih dipakai patokan, driver, atau order. Pindahkan atau hapus patokannya terlebih dulu; zona yang sudah dipakai order tidak bisa dihapus.',
+    details: { landmarkCount, orderCount, driverCount },
   });
 
 const invalidNeighbors = (message: string, ids?: string[]): BadRequestException =>
@@ -101,14 +105,15 @@ export class ZonesService {
         const before = await tx.zone.findUnique({ where: { id }, include: WITH_NEIGHBORS });
         if (!before) throw zoneNotFound();
         const orderCount = await tx.order.count({ where: { pickupZoneId: id } });
-        if (before._count.landmarks > 0 || orderCount > 0) {
-          throw zoneInUse(before._count.landmarks, orderCount);
+        const driverCount = await tx.driver.count({ where: { zoneId: id } });
+        if (before._count.landmarks > 0 || orderCount > 0 || driverCount > 0) {
+          throw zoneInUse(before._count.landmarks, orderCount, driverCount);
         }
         this.auditContext.setBefore(toItem(before));
         await tx.zone.delete({ where: { id } });
       });
     } catch (error) {
-      if (isForeignKeyViolation(error)) throw zoneInUse(0, 0);
+      if (isForeignKeyViolation(error)) throw zoneInUse(0, 0, 0);
       throw error;
     }
   }
