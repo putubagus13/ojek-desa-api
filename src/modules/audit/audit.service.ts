@@ -1,6 +1,26 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { AuditLog, Prisma } from '@prisma/client';
+import { Paginated, toPaginated, toSkipTake } from '../../common/dto/pagination';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditLogItem, ListAuditLogsQuery } from './dto/audit.dto';
+
+function toItem(row: AuditLog): AuditLogItem {
+  return { ...row, createdAt: row.createdAt.toISOString() };
+}
+
+function toWhere(query: ListAuditLogsQuery): Prisma.AuditLogWhereInput {
+  const { userId, action, entity, entityId, from, to } = query;
+  return {
+    userId,
+    action,
+    entity,
+    entityId,
+    createdAt:
+      from || to
+        ? { gte: from ? new Date(from) : undefined, lte: to ? new Date(to) : undefined }
+        : undefined,
+  };
+}
 
 export interface AuditEntry {
   userId?: string | null;
@@ -40,5 +60,19 @@ export class AuditService {
         ip: entry.ip ?? null,
       },
     });
+  }
+
+  /** Daftar audit log terbaru lebih dulu, dengan filter opsional dan paginasi. */
+  async list(query: ListAuditLogsQuery): Promise<Paginated<AuditLogItem>> {
+    const where = toWhere(query);
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...toSkipTake(query),
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    return toPaginated(rows.map(toItem), total, query);
   }
 }
