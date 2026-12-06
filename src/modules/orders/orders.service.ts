@@ -28,7 +28,9 @@ import {
   searchingDriverMessage,
   thanksMessage,
 } from './order-messages';
+import { CardAlert, cardAlert } from './order-alert.rules';
 import { dateToDateKey, parseStatusList } from './order-query.rules';
+import { OrderRealtimeService } from './order-realtime.service';
 import { OrderRouteResolver, ResolvedRoute } from './order-route.resolver';
 import { isPrepayRequired } from './prepay.rules';
 
@@ -73,6 +75,7 @@ export class OrdersService {
     private readonly routes: OrderRouteResolver,
     private readonly tariff: TariffService,
     private readonly settings: SettingsService,
+    private readonly live: OrderRealtimeService,
   ) {}
 
   /**
@@ -93,11 +96,14 @@ export class OrdersService {
     const id = await this.prisma.$transaction((tx) =>
       this.insertOrder(tx, { user, body, route, quote, settings, scheduledAt, now }),
     );
-    return this.getDetail(id);
+    const detail = await this.getDetail(id);
+    this.live.created(detail);
+    return detail;
   }
 
   async list(query: ListOrdersQuery): Promise<Paginated<OrderCard>> {
     const where = toWhere(query);
+    const alerts = await this.alertContext();
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
@@ -107,11 +113,16 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    return toPaginated(rows.map(toOrderCard), total, query);
+    return toPaginated(
+      rows.map((row) => toOrderCard(row, alerts(row))),
+      total,
+      query,
+    );
   }
 
   async getDetail(id: string): Promise<OrderDetail> {
-    return toOrderDetail(await this.findRow(id));
+    const row = await this.findRow(id);
+    return toOrderDetail(row, (await this.alertContext())(row));
   }
 
   /** Riwayat perubahan status, terlama lebih dulu (FR-ORD-04). */
@@ -220,6 +231,19 @@ export class OrdersService {
       note: 'Order dibuat',
     });
     return order.id;
+  }
+
+  /** Pengaturan batas alert dibaca sekali, lalu dipakai untuk satu atau banyak order. */
+  private async alertContext(): Promise<
+    (row: Pick<OrderRow, 'status' | 'statusChangedAt' | 'dailyNumber'>) => CardAlert | null
+  > {
+    const settings = await this.settings.getValues();
+    const now = new Date();
+    const thresholds = {
+      notHeadingMin: settings['alert.notHeadingMin'],
+      noPickupMin: settings['alert.noPickupMin'],
+    };
+    return (row) => cardAlert(row, now, thresholds);
   }
 
   private findRow(id: string): Promise<OrderRow> {

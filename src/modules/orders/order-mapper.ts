@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { OrderCard, OrderDetail } from './dto/orders.dto';
+import { CardAlert } from './order-alert.rules';
 
 /** Relasi yang dibutuhkan untuk membentuk kartu/detail order. */
 export const ORDER_INCLUDE = {
@@ -10,7 +11,7 @@ export const ORDER_INCLUDE = {
 export type OrderRow = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
 
 /** Kartu untuk papan dan daftar order. */
-export function toOrderCard(row: OrderRow): OrderCard {
+export function toOrderCard(row: OrderRow, alert: CardAlert | null): OrderCard {
   return {
     id: row.id,
     code: row.code,
@@ -30,10 +31,19 @@ export function toOrderCard(row: OrderRow): OrderCard {
     locked: row.prepayRequired && !row.prepaidConfirmed,
     scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
     note: row.note,
+    alert,
     createdAt: row.createdAt.toISOString(),
   };
 }
 
-export function toOrderDetail(row: OrderRow): OrderDetail {
-  return { ...toOrderCard(row), cancelReason: row.cancelReason, createdBy: row.createdBy };
+export function toOrderDetail(row: OrderRow, alert: CardAlert | null): OrderDetail {
+  return { ...toOrderCard(row, alert), cancelReason: row.cancelReason, createdBy: row.createdBy };
+}
+
+/** Bentuk kartu dari detail, untuk event realtime (`OrderCard`). */
+export function detailToCard(detail: OrderDetail): OrderCard {
+  const { cancelReason, createdBy, ...card } = detail;
+  void cancelReason;
+  void createdBy;
+  return card;
 }

@@ -14,7 +14,9 @@ import {
 } from './order-edit.rules';
 import { recordAdminEvent } from './order-events';
 import { findOrderRow } from './order-lookup';
-import { OrderRow, toOrderDetail } from './order-mapper';
+import { OrderRow } from './order-mapper';
+import { OrderRealtimeService } from './order-realtime.service';
+import { OrdersService } from './orders.service';
 import { OrderRouteResolver } from './order-route.resolver';
 import { parseSchedule } from './order-schedule.parser';
 import { isEditable } from './order-status.rules';
@@ -39,6 +41,8 @@ export class OrderEditService {
     private readonly routes: OrderRouteResolver,
     private readonly tariff: TariffService,
     private readonly settings: SettingsService,
+    private readonly orders: OrdersService,
+    private readonly live: OrderRealtimeService,
   ) {}
 
   async update(user: AuthenticatedUser, id: string, body: UpdateOrderBody): Promise<OrderDetail> {
@@ -51,7 +55,7 @@ export class OrderEditService {
     }
     const plan = await this.plan(before, body);
     const changed = changedFields(toEditable(before), plan.after);
-    if (changed.length === 0) return toOrderDetail(before);
+    if (changed.length === 0) return this.orders.getDetail(id);
 
     const reconfirm = before.status === 'CONFIRMED' && requiresReconfirmation(before, plan.after);
     const toStatus = reconfirm ? 'NEW' : before.status;
@@ -77,7 +81,9 @@ export class OrderEditService {
         note: `Order diubah (${changed.join(', ')})${reconfirm ? '; perlu konfirmasi ulang' : ''}`,
       });
     });
-    return toOrderDetail(await findOrderRow(this.prisma, id));
+    const detail = await this.orders.getDetail(id);
+    this.live.updated(detail, { from: before.status, actor: user });
+    return detail;
   }
 
   private async plan(before: OrderRow, body: UpdateOrderBody): Promise<EditPlan> {

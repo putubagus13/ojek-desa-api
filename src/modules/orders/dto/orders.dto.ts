@@ -147,6 +147,12 @@ const listOrdersQuerySchema = paginationQuerySchema.extend({
 
 const orderStatusSchema = z.enum(OrderStatus);
 
+const orderAlertSchema = z.object({
+  type: z.enum(['NOT_HEADING', 'NO_PICKUP']),
+  minutes: z.number().int().meta({ description: 'Sudah berapa menit di status ini' }),
+  message: z.string(),
+});
+
 const orderCardSchema = z.object({
   id: z.string(),
   code: z.string().meta({ example: '261207-027' }),
@@ -170,6 +176,9 @@ const orderCardSchema = z.object({
   }),
   scheduledAt: z.iso.datetime().nullable(),
   note: z.string().nullable(),
+  alert: orderAlertSchema.nullable().meta({
+    description: 'Tanda bahaya bila order terlalu lama di status ini (FR-ORD-09); selain itu null',
+  }),
   createdAt: z.iso.datetime(),
 });
 

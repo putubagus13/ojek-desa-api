@@ -6,7 +6,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CancelOrderBody, OrderDetail } from './dto/orders.dto';
 import { recordAdminEvent } from './order-events';
 import { findOrderRow } from './order-lookup';
-import { toOrderDetail } from './order-mapper';
+import { OrderRealtimeService } from './order-realtime.service';
+import { OrdersService } from './orders.service';
 import { canCancel, canTransition, isEditable } from './order-status.rules';
 
 const conflict = (code: string, message: string): ConflictException =>
@@ -30,7 +31,11 @@ interface StatusChange {
  */
 @Injectable()
 export class OrderActionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrdersService,
+    private readonly live: OrderRealtimeService,
+  ) {}
 
   /** NEW → CONFIRMED. Order yang terkunci menunggu transfer tidak bisa dikonfirmasi (FR-ORD-05). */
   async confirm(user: AuthenticatedUser, id: string): Promise<OrderDetail> {
@@ -66,7 +71,7 @@ export class OrderActionsService {
     if (!order.prepayRequired) {
       throw conflict(ERROR_CODES.PREPAY_NOT_REQUIRED, 'Order ini tidak wajib transfer');
     }
-    if (order.prepaidConfirmed) return toOrderDetail(order);
+    if (order.prepaidConfirmed) return this.orders.getDetail(id);
 
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.order.updateMany({
@@ -82,7 +87,7 @@ export class OrderActionsService {
         note: 'Transfer diterima',
       });
     });
-    return toOrderDetail(await findOrderRow(this.prisma, id));
+    return this.publish(user, id, order.status);
   }
 
   /** Pembatalan wajib beralasan dan hanya sebelum ON_TRIP (FR-ORD-06). */
@@ -126,6 +131,17 @@ export class OrderActionsService {
         note,
       });
     });
-    return toOrderDetail(await findOrderRow(this.prisma, id));
+    return this.publish(user, id, from);
+  }
+
+  /** Setelah commit: baca keadaan terbaru, kabarkan dashboard, lalu kembalikan sebagai respons. */
+  private async publish(
+    user: AuthenticatedUser,
+    id: string,
+    from: OrderStatus,
+  ): Promise<OrderDetail> {
+    const detail = await this.orders.getDetail(id);
+    this.live.updated(detail, { from, actor: user });
+    return detail;
   }
 }
