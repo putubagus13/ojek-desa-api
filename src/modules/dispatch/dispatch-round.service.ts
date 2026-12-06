@@ -13,6 +13,7 @@ import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { canOperate } from '../drivers/driver-account.rules';
 import { recordOrderEvent } from '../orders/order-events';
+import { MAX_AUTO_ATTEMPTS } from '../orders/order-alert.rules';
 import { orderNotFound } from '../orders/order-lookup';
 import {
   DISPATCH_QUEUE,
@@ -140,6 +141,23 @@ export class DispatchRoundService {
     }
     this.notifier.interestAdded(roundId, driverId, count);
     return { status: 'RECORDED', count };
+  }
+
+  /**
+   * Mencatat bahwa dispatch menyerah tanpa membuka ronde (mis. posting ke grup gagal): satu ronde
+   * EXPIRED pada percobaan terakhir membuat order tampil NO_DRIVER, bukan menggantung tanpa penjelasan.
+   */
+  async recordGaveUp(orderId: string, reason: string): Promise<void> {
+    await this.prisma.dispatchRound.create({
+      data: {
+        orderId,
+        mode: 'AUTO',
+        status: 'EXPIRED',
+        attempt: MAX_AUTO_ATTEMPTS,
+        closedAt: new Date(),
+        reason,
+      },
+    });
   }
 
   private assertBotReady(): void {

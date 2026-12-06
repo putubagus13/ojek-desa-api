@@ -154,10 +154,15 @@ export class DispatchNotifier {
     for (const id of telegramUserIds) await this.telegram.sendMessage(id, reminderDm(dailyNumber));
   }
 
-  private async sendWinnerDetail(outcome: Assigned): Promise<void> {
-    const order = await this.prisma.order.findUniqueOrThrow({
-      where: { id: outcome.orderId },
+  /** DM rinci order untuk driver yang memegangnya: teks menurut status order terkini beserta tombol langkah berikutnya. */
+  async driverOrderView(
+    orderId: string,
+  ): Promise<{ text: string; keyboard: ReturnType<typeof toInlineKeyboard> } | null> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
       select: {
+        status: true,
+        dailyNumber: true,
         service: true,
         pickupText: true,
         dropText: true,
@@ -169,9 +174,10 @@ export class DispatchNotifier {
         customer: { select: { name: true, phone: true } },
       },
     });
+    if (!order) return null;
     const timeZone = (await this.settings.getValues())['app.timezone'];
     const text = winnerDm({
-      dailyNumber: outcome.dailyNumber,
+      dailyNumber: order.dailyNumber,
       service: order.service,
       customerName: order.customer.name,
       customerPhone: order.customer.phone,
@@ -183,9 +189,16 @@ export class DispatchNotifier {
       note: order.note,
       scheduledAt: order.scheduledAt,
       timeZone,
+      status: order.status,
     });
-    const sent = await this.telegram.sendMessage(outcome.winner.telegramUserId, text, {
-      reply_markup: toInlineKeyboard(orderKeyboard(outcome.orderId, 'ASSIGNED')),
+    return { text, keyboard: toInlineKeyboard(orderKeyboard(orderId, order.status)) };
+  }
+
+  private async sendWinnerDetail(outcome: Assigned): Promise<void> {
+    const view = await this.driverOrderView(outcome.orderId);
+    if (!view) return;
+    const sent = await this.telegram.sendMessage(outcome.winner.telegramUserId, view.text, {
+      reply_markup: view.keyboard,
     });
     if (sent === null) {
       this.logger.warn(

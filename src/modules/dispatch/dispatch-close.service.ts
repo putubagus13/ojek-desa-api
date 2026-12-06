@@ -258,7 +258,7 @@ export class DispatchCloseService {
       await this.remindTop(outcome);
     } catch (error) {
       this.logger.error(`Ronde ulang order ${outcome.orderId} gagal dibuka: ${String(error)}`);
-      await this.recordFailedRetry(outcome);
+      await this.rounds.recordGaveUp(outcome.orderId, 'Gagal membuka ronde ulang');
       await this.notifier.afterExpired(outcome, false);
     }
   }
@@ -274,21 +274,5 @@ export class DispatchCloseService {
       .slice(0, REMINDER_COUNT)
       .flatMap((c) => (chat.has(c.id) ? [chat.get(c.id) as bigint] : []));
     await this.notifier.remind(outcome.dailyNumber, top);
-  }
-
-  /** Ronde ulang gagal dibuka: catat sebagai percobaan kedua yang gagal agar order tampil NO_DRIVER, bukan menggantung. */
-  private async recordFailedRetry(
-    outcome: Extract<CloseOutcome, { type: 'EXPIRED' }>,
-  ): Promise<void> {
-    await this.prisma.dispatchRound.create({
-      data: {
-        orderId: outcome.orderId,
-        mode: 'AUTO',
-        status: 'EXPIRED',
-        attempt: outcome.attempt + 1,
-        closedAt: new Date(),
-        reason: 'Gagal membuka ronde ulang',
-      },
-    });
   }
 }

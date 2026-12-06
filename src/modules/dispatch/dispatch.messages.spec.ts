@@ -114,6 +114,22 @@ describe('winnerDm', () => {
   });
 });
 
+describe('winnerDm menurut status', () => {
+  it.each([
+    ['ASSIGNED', 'Tekan OTW'],
+    ['HEADING_PICKUP', 'Tekan JEMPUT'],
+    ['ON_TRIP', 'Tekan SELESAI'],
+    ['COMPLETED', 'selesai ✅'],
+    ['CANCELLED', 'dibatalkan'],
+  ] as const)('%s memberi petunjuk yang sesuai', (status, expected) => {
+    expect(winnerDm({ ...detail, status })).toContain(expected);
+  });
+
+  it('tanpa status dianggap baru ditetapkan', () => {
+    expect(winnerDm(detail)).toContain('Tekan OTW');
+  });
+});
+
 describe('pesan lain', () => {
   it('pesan grup setelah penetapan dan kedaluwarsa tidak memuat data customer', () => {
     expect(groupAssignedMessage(27, 'Made', 'DK 1234 AB')).toBe('✅ #027 → Made (DK 1234 AB)');

@@ -1,4 +1,4 @@
-import { ServiceType } from '@prisma/client';
+import { OrderStatus, ServiceType } from '@prisma/client';
 import {
   SERVICE_LABEL,
   formatKm,
@@ -85,7 +85,18 @@ export interface WinnerDetail {
   note: string | null;
   scheduledAt: Date | null;
   timeZone: string;
+  /** Status order saat pesan dibuat; menentukan petunjuk langkah berikutnya. Bawaan: baru ditetapkan. */
+  status?: OrderStatus;
 }
+
+/** Petunjuk langkah berikutnya untuk driver, menurut status order. */
+const STATUS_HINT: Readonly<Partial<Record<OrderStatus, string>>> = {
+  ASSIGNED: 'Tekan OTW saat berangkat menjemput.',
+  HEADING_PICKUP: 'Status: OTW menuju titik jemput. Tekan JEMPUT setelah customer naik.',
+  ON_TRIP: 'Status: dalam perjalanan. Tekan SELESAI setelah tiba.',
+  COMPLETED: 'Status: selesai ✅ Terima kasih.',
+  CANCELLED: 'Status: order dibatalkan.',
+};
 
 /** DM rinci untuk driver yang ditetapkan: satu-satunya tempat nomor dan alamat customer dikirim (NFR-05). */
 export function winnerDm(order: WinnerDetail): string {
@@ -102,8 +113,8 @@ export function winnerDm(order: WinnerDetail): string {
   if (order.scheduledAt)
     lines.push(`Jadwal jemput: ${formatLocalDateTime(order.scheduledAt, order.timeZone)}`);
   if (order.note) lines.push(`Catatan: ${order.note}`);
-  lines.push('', 'Tekan OTW saat berangkat menjemput.');
-  return lines.join('\n');
+  lines.push('', STATUS_HINT[order.status ?? 'ASSIGNED'] ?? '');
+  return lines.join('\n').trimEnd();
 }
 
 const LOSS_TEXT: Readonly<Record<LossReason | 'INELIGIBLE', string>> = {
@@ -120,3 +131,36 @@ export const loserDm = (dailyNumber: number, reason: LossReason | 'INELIGIBLE'):
 
 export const orderCancelledDm = (dailyNumber: number): string =>
   `🚫 Order ${label(dailyNumber)} dibatalkan oleh admin. Anda kembali berstatus ON.`;
+
+export const MESSAGES = {
+  noActiveOrder: 'Anda tidak punya order berjalan.',
+  notYourOrder: 'Order ini bukan milik Anda lagi.',
+  staleStep: 'Langkah ini sudah tidak berlaku. Berikut keadaan order terbaru.',
+  notLinked: 'Akun Telegram ini belum tertaut ke driver.',
+  notActive: 'Akun Anda belum aktif atau sedang ditangguhkan.',
+  recorded: 'Minat tercatat. Tunggu hasilnya sebentar lagi.',
+  alreadyTapped: 'Anda sudah menekan AMBIL untuk order ini.',
+  roundClosed: 'Order ini sudah tidak menerima pengambilan.',
+  notReady: 'Anda harus berstatus ON (READY) dulu. Ketik /menu di chat pribadi bot.',
+  excluded: 'Anda tidak bisa mengambil order ini lagi.',
+} as const;
+
+const CANCEL_TEXT = {
+  bike: 'motor bermasalah',
+  ill: 'sakit atau darurat',
+  other: 'alasan lain',
+} as const;
+
+export const cancelReasonText = (reason: keyof typeof CANCEL_TEXT): string => CANCEL_TEXT[reason];
+
+export const driverCancelledDm = (dailyNumber: number, zoneName: string | null): string =>
+  `Anda membatalkan order ${label(dailyNumber)}. Order dicarikan driver lain.\n` +
+  (zoneName
+    ? `Anda kembali ON di ${zoneName}.`
+    : 'Anda kembali OFF karena zona Anda tidak diketahui.');
+
+export const afterDoneMessage = (dailyNumber: number, zoneName: string | null): string =>
+  `✅ Order ${label(dailyNumber)} selesai. Terima kasih!\n` +
+  (zoneName ? `Masih standby di ${zoneName}?` : 'Pilih zona untuk standby lagi.');
+
+export const todaySummary = (completed: number): string => `Hari ini: ${completed} order selesai.`;

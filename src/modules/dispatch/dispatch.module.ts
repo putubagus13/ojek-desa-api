@@ -12,6 +12,7 @@ import { DispatchRoundService } from './dispatch-round.service';
 import { DispatchSweeper } from './dispatch-sweeper.service';
 import { DispatchController } from './dispatch.controller';
 import { DispatchProcessor } from './dispatch.processor';
+import { DriverOrderService } from './driver-order.service';
 
 @Module({
   imports: [
@@ -28,9 +29,10 @@ import { DispatchProcessor } from './dispatch.processor';
     DispatchRoundService,
     DispatchCloseService,
     DispatchNotifier,
+    DriverOrderService,
     DispatchProcessor,
     DispatchSweeper,
   ],
-  exports: [DispatchRoundService, DispatchCandidatesService, DispatchNotifier],
+  exports: [DispatchRoundService, DispatchCandidatesService, DispatchNotifier, DriverOrderService],
 })
 export class DispatchModule {}

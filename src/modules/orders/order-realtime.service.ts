@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
-import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { RealtimeService } from '../realtime/realtime.service';
 import { OrderDetail } from './dto/orders.dto';
 import { OrderAlertTracker } from './order-alert.tracker';
@@ -25,7 +24,7 @@ export class OrderRealtimeService {
   /** `from` diisi bila status berpindah; perubahan data tanpa pindah status hanya mengirim `order.updated`. */
   updated(
     order: OrderDetail,
-    change: { from: OrderStatus; actor: AuthenticatedUser | null },
+    change: { from: OrderStatus; actor: { id: string; name: string } | null },
   ): void {
     this.realtime.emit('order.updated', detailToCard(order));
     if (change.from !== order.status) {
