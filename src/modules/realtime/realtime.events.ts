@@ -29,6 +29,30 @@ export interface DriverUpdatedPayload {
   accountStatus: DriverAccountStatus;
 }
 
+export interface DispatchRoundOpenedPayload {
+  orderId: string;
+  roundId: string;
+  closesAt: string;
+  /** 1 = ronde pertama, 2 = ronde ulang. */
+  attempt: number;
+}
+
+export interface DispatchInterestPayload {
+  roundId: string;
+  driverId: string;
+  count: number;
+}
+
+export interface DispatchAssignedPayload {
+  orderId: string;
+  driverId: string;
+  decidedBy: 'BOT' | 'ADMIN';
+}
+
+export interface DispatchNoDriverPayload {
+  orderId: string;
+}
+
 export interface BotHealthPayload {
   healthy: boolean;
   lastError?: string;
@@ -43,6 +67,10 @@ export interface RealtimeEvents {
   'alert.cleared': AlertPayload;
   'driver.status_changed': DriverStatusChangedPayload;
   'driver.updated': DriverUpdatedPayload;
+  'dispatch.round_opened': DispatchRoundOpenedPayload;
+  'dispatch.interest_added': DispatchInterestPayload;
+  'dispatch.assigned': DispatchAssignedPayload;
+  'dispatch.no_driver': DispatchNoDriverPayload;
   'bot.health': BotHealthPayload;
 }
 

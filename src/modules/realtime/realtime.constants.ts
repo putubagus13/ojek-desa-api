@@ -23,6 +23,10 @@ export const ROOM_OF_EVENT: Readonly<Record<RealtimeEventName, RealtimeRoom>> = 
   'alert.cleared': ORDERS_ROOM,
   'driver.status_changed': DRIVERS_ROOM,
   'driver.updated': DRIVERS_ROOM,
+  'dispatch.round_opened': ORDERS_ROOM,
+  'dispatch.interest_added': ORDERS_ROOM,
+  'dispatch.assigned': ORDERS_ROOM,
+  'dispatch.no_driver': ORDERS_ROOM,
   'bot.health': ORDERS_ROOM,
 };
 

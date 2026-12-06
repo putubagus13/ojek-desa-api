@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { Bot, GrammyError, HttpError, type Transformer } from 'grammy';
+import { Bot, GrammyError, HttpError, type Api, type Transformer } from 'grammy';
 import type { Update } from 'grammy/types';
 import { Env } from '../../config/env.schema';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -20,6 +20,11 @@ import {
 import { FailureCounter, HealthChange, isBotFailure } from './telegram-health';
 
 export type BotHealth = 'disabled' | 'healthy' | 'degraded';
+
+export type SendOptions = Parameters<Api['sendMessage']>[2];
+export type EditOptions = Parameters<Api['editMessageText']>[3];
+
+const NOT_MODIFIED = 'message is not modified';
 
 const unavailable = (code: string, message: string): ServiceUnavailableException =>
   new ServiceUnavailableException({ code, message });
@@ -38,6 +43,7 @@ export class TelegramService implements OnModuleDestroy {
   private readonly token: string | undefined;
   private readonly mode: Env['TELEGRAM_MODE'];
   private readonly webhookSecret: string | undefined;
+  readonly orderGroupId: number | null;
   private initPromise: Promise<void> | null = null;
   readonly bot: Bot | null;
 
@@ -49,6 +55,7 @@ export class TelegramService implements OnModuleDestroy {
     this.token = config.get('TELEGRAM_BOT_TOKEN', { infer: true });
     this.mode = config.get('TELEGRAM_MODE', { infer: true });
     this.webhookSecret = config.get('TELEGRAM_WEBHOOK_SECRET', { infer: true });
+    this.orderGroupId = config.get('TELEGRAM_ORDER_GROUP_ID', { infer: true }) ?? null;
     this.bot = this.token ? new Bot(this.token, { botInfo: options?.botInfo }) : null;
     this.bot?.catch((error) =>
       this.logger.error(`Handler bot gagal: ${this.describe(error.error)}`),
@@ -67,6 +74,42 @@ export class TelegramService implements OnModuleDestroy {
   health(): BotHealth {
     if (!this.bot) return 'disabled';
     return this.counter.healthy ? 'healthy' : 'degraded';
+  }
+
+  /**
+   * Mengirim pesan ke chat pribadi atau grup; mengembalikan id pesan, atau `null` bila gagal. Kegagalan
+   * sudah dihitung penghitung kesehatan; di sini hanya dicatat, tanpa isi pesan (memuat data customer).
+   */
+  async sendMessage(
+    chatId: number | bigint,
+    text: string,
+    options?: SendOptions,
+  ): Promise<number | null> {
+    if (!this.bot) return null;
+    try {
+      return (await this.bot.api.sendMessage(Number(chatId), text, options)).message_id;
+    } catch (error) {
+      this.logger.warn(`Gagal mengirim pesan Telegram: ${this.describe(error)}`);
+      return null;
+    }
+  }
+
+  /** Mengubah pesan yang sudah terkirim. "Tidak ada perubahan" dianggap berhasil (idempoten). */
+  async editMessage(
+    chatId: number | bigint,
+    messageId: number,
+    text: string,
+    options?: EditOptions,
+  ): Promise<boolean> {
+    if (!this.bot) return false;
+    try {
+      await this.bot.api.editMessageText(Number(chatId), messageId, text, options);
+      return true;
+    } catch (error) {
+      if (error instanceof GrammyError && error.description.includes(NOT_MODIFIED)) return true;
+      this.logger.warn(`Gagal mengubah pesan Telegram: ${this.describe(error)}`);
+      return false;
+    }
   }
 
   /** Username bot untuk membentuk `t.me/<username>?start=<kode>`. */
