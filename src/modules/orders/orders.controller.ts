@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -18,6 +18,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Paginated } from '../../common/dto/pagination';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import {
+  CancelOrderBodyDto,
   CreateOrderBodyDto,
   ListOrdersQueryDto,
   OrderCard,
@@ -28,7 +29,10 @@ import {
   OrderMessageItem,
   OrderMessagesResponseDto,
   OrderResponseDto,
+  UpdateOrderBodyDto,
 } from './dto/orders.dto';
+import { OrderActionsService } from './order-actions.service';
+import { OrderEditService } from './order-edit.service';
 import { OrdersService } from './orders.service';
 
 /**
@@ -40,7 +44,11 @@ import { OrdersService } from './orders.service';
 @Roles(Role.OWNER, Role.ADMIN)
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly edits: OrderEditService,
+    private readonly actions: OrderActionsService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -106,5 +114,92 @@ export class OrdersController {
   @ApiNotFoundResponse({ description: 'Order tidak ada (`ORDER_NOT_FOUND`)' })
   messages(@Param('id') id: string): Promise<OrderMessageItem[]> {
     return this.orders.messages(id);
+  }
+
+  @Patch(':id')
+  @RequireActiveShift()
+  @Audit('order.update', 'Order')
+  @ApiOperation({
+    summary: 'Ubah order',
+    description:
+      'Hanya NEW atau CONFIRMED. Jemput, tujuan, dan jarak diubah bersamaan. Tarif dihitung ulang hanya bila ' +
+      'layanan atau jarak berubah. Order CONFIRMED yang berubah layanan/rute/jarak/tarif/jadwal, atau menjadi ' +
+      'terkunci menunggu transfer, kembali ke NEW dan perlu dikonfirmasi ulang. Tidak ada perubahan berarti ' +
+      'tidak ada riwayat baru.',
+  })
+  @ApiOkResponse({ type: OrderResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Input tidak valid atau jadwal salah (`SCHEDULE_INVALID`)',
+  })
+  @ApiNotFoundResponse({ description: 'Order tidak ada (`ORDER_NOT_FOUND`)' })
+  @ApiConflictResponse({
+    description:
+      'Status tidak bisa diubah (`ORDER_NOT_EDITABLE`) atau berubah serentak (`ORDER_STATUS_INVALID`)',
+  })
+  update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: UpdateOrderBodyDto,
+  ): Promise<OrderDetail> {
+    return this.edits.update(user, id, body);
+  }
+
+  @Post(':id/confirm')
+  @HttpCode(200)
+  @RequireActiveShift()
+  @Audit('order.confirm', 'Order')
+  @ApiOperation({
+    summary: 'Konfirmasi order (NEW → CONFIRMED)',
+    description: 'Order yang terkunci menunggu transfer ditolak dengan `PREPAY_REQUIRED`.',
+  })
+  @ApiOkResponse({ type: OrderResponseDto })
+  @ApiNotFoundResponse({ description: 'Order tidak ada (`ORDER_NOT_FOUND`)' })
+  @ApiConflictResponse({
+    description:
+      'Status bukan NEW (`ORDER_STATUS_INVALID`) atau belum transfer (`PREPAY_REQUIRED`)',
+  })
+  confirm(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string): Promise<OrderDetail> {
+    return this.actions.confirm(user, id);
+  }
+
+  @Post(':id/mark-prepaid')
+  @HttpCode(200)
+  @RequireActiveShift()
+  @Audit('order.mark-prepaid', 'Order')
+  @ApiOperation({
+    summary: 'Tandai transfer diterima',
+    description:
+      'Membuka kunci order wajib transfer. Memanggil ulang pada order yang sudah ditandai tidak mengubah apa pun.',
+  })
+  @ApiOkResponse({ type: OrderResponseDto })
+  @ApiNotFoundResponse({ description: 'Order tidak ada (`ORDER_NOT_FOUND`)' })
+  @ApiConflictResponse({
+    description:
+      'Status bukan NEW/CONFIRMED (`ORDER_STATUS_INVALID`) atau tidak wajib transfer (`PREPAY_NOT_REQUIRED`)',
+  })
+  markPrepaid(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<OrderDetail> {
+    return this.actions.markPrepaid(user, id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @RequireActiveShift()
+  @Audit('order.cancel', 'Order')
+  @ApiOperation({
+    summary: 'Batalkan order',
+    description: 'Alasan wajib. Hanya sebelum ON_TRIP.',
+  })
+  @ApiOkResponse({ type: OrderResponseDto })
+  @ApiNotFoundResponse({ description: 'Order tidak ada (`ORDER_NOT_FOUND`)' })
+  @ApiConflictResponse({ description: 'Sudah ON_TRIP/selesai/batal (`ORDER_NOT_CANCELLABLE`)' })
+  cancel(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: CancelOrderBodyDto,
+  ): Promise<OrderDetail> {
+    return this.actions.cancel(user, id, body);
   }
 }

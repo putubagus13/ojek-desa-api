@@ -1,6 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Prisma, ServiceType } from '@prisma/client';
-import { ERROR_CODES } from '../../common/constants/error-codes';
 import { Paginated, toPaginated, toSkipTake } from '../../common/dto/pagination';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -20,6 +19,9 @@ import {
 } from './dto/orders.dto';
 import { allocateOrderNumber } from './order-numbering';
 import { OrderRow, ORDER_INCLUDE, toOrderCard, toOrderDetail } from './order-mapper';
+import { recordAdminEvent } from './order-events';
+import { findOrderRow } from './order-lookup';
+import { parseSchedule } from './order-schedule.parser';
 import {
   OrderMessageInput,
   confirmationMessage,
@@ -28,14 +30,10 @@ import {
 } from './order-messages';
 import { dateToDateKey, parseStatusList } from './order-query.rules';
 import { OrderRouteResolver, ResolvedRoute } from './order-route.resolver';
-import { checkSchedule } from './order-schedule.rules';
 import { isPrepayRequired } from './prepay.rules';
 
 /** Layanan yang melibatkan talangan belanja (PRD bagian 20). */
 const TALANGAN_SERVICES: ReadonlySet<ServiceType> = new Set(['TITIP', 'MAKAN']);
-
-export const orderNotFound = (): NotFoundException =>
-  new NotFoundException({ code: ERROR_CODES.ORDER_NOT_FOUND, message: 'Order tidak ditemukan' });
 
 function toWhere(query: ListOrdersQuery): Prisma.OrderWhereInput {
   const statuses = query.status ? parseStatusList(query.status) : null;
@@ -83,7 +81,8 @@ export class OrdersService {
    */
   async create(user: AuthenticatedUser, body: CreateOrderBody): Promise<OrderDetail> {
     const now = new Date();
-    const scheduledAt = this.parseSchedule(body.scheduledAt, now);
+    const scheduledAt =
+      body.scheduledAt === undefined ? null : parseSchedule(body.scheduledAt, now);
     const route = await this.routes.resolve(body);
     const quote = await this.tariff.quote({
       service: body.service,
@@ -213,36 +212,17 @@ export class OrdersService {
         createdById: user.id,
       },
     });
-    await tx.orderEvent.create({
-      data: {
-        orderId: order.id,
-        fromStatus: null,
-        toStatus: 'NEW',
-        actorType: 'ADMIN',
-        actorId: user.id,
-        note: 'Order dibuat',
-      },
+    await recordAdminEvent(tx, {
+      orderId: order.id,
+      fromStatus: null,
+      toStatus: 'NEW',
+      adminId: user.id,
+      note: 'Order dibuat',
     });
     return order.id;
   }
 
-  private parseSchedule(value: string | undefined, now: Date): Date | null {
-    if (value === undefined) return null;
-    const scheduledAt = new Date(value);
-    const problem = checkSchedule(scheduledAt, now);
-    if (!problem) return scheduledAt;
-    throw new BadRequestException({
-      code: ERROR_CODES.SCHEDULE_INVALID,
-      message:
-        problem === 'PAST'
-          ? 'Waktu jemput terjadwal harus di masa depan'
-          : 'Waktu jemput terjadwal terlalu jauh (maksimal 30 hari ke depan)',
-    });
-  }
-
-  private async findRow(id: string): Promise<OrderRow> {
-    const row = await this.prisma.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
-    if (!row) throw orderNotFound();
-    return row;
+  private findRow(id: string): Promise<OrderRow> {
+    return findOrderRow(this.prisma, id);
   }
 }

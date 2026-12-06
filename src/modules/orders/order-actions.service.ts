@@ -1,0 +1,131 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { OrderStatus, Prisma } from '@prisma/client';
+import { ERROR_CODES } from '../../common/constants/error-codes';
+import { AuthenticatedUser } from '../../common/types/authenticated-user';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CancelOrderBody, OrderDetail } from './dto/orders.dto';
+import { recordAdminEvent } from './order-events';
+import { findOrderRow } from './order-lookup';
+import { toOrderDetail } from './order-mapper';
+import { canCancel, canTransition, isEditable } from './order-status.rules';
+
+const conflict = (code: string, message: string): ConflictException =>
+  new ConflictException({ code, message });
+
+/** Dua admin menekan aksi bersamaan: yang kedua mendapati status sudah berubah. */
+const statusChanged = (): ConflictException =>
+  conflict(ERROR_CODES.ORDER_STATUS_INVALID, 'Status order baru saja berubah, muat ulang');
+
+interface StatusChange {
+  note: string;
+  cancelReason?: string;
+  /** Syarat tambahan pada UPDATE selain status asal. */
+  guard?: Prisma.OrderWhereInput;
+}
+
+/**
+ * Aksi admin yang memindahkan status order atau mengubah penanda transfer (FR-ORD-03..06).
+ * Setiap perubahan memakai `updateMany` bersyarat status lalu mengecek `count`, sehingga dua
+ * permintaan serentak tidak saling menimpa, dan mencatat `OrderEvent` dalam transaksi yang sama.
+ */
+@Injectable()
+export class OrderActionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** NEW → CONFIRMED. Order yang terkunci menunggu transfer tidak bisa dikonfirmasi (FR-ORD-05). */
+  async confirm(user: AuthenticatedUser, id: string): Promise<OrderDetail> {
+    const order = await findOrderRow(this.prisma, id);
+    if (!canTransition(order.status, 'CONFIRMED')) {
+      throw conflict(
+        ERROR_CODES.ORDER_STATUS_INVALID,
+        `Order berstatus ${order.status} tidak bisa dikonfirmasi`,
+      );
+    }
+    if (order.prepayRequired && !order.prepaidConfirmed) {
+      throw conflict(
+        ERROR_CODES.PREPAY_REQUIRED,
+        'Order ini wajib transfer dulu. Centang "transfer diterima" sebelum mengonfirmasi',
+      );
+    }
+    return this.moveStatus(user, order.id, order.status, 'CONFIRMED', {
+      note: 'Order dikonfirmasi',
+      // Dicek lagi di UPDATE: perubahan serentak tidak boleh meloloskan order yang baru terkunci.
+      guard: { OR: [{ prepayRequired: false }, { prepaidConfirmed: true }] },
+    });
+  }
+
+  /** Admin menandai transfer customer sudah diterima; membuka kunci order (FR-ORD-05). */
+  async markPrepaid(user: AuthenticatedUser, id: string): Promise<OrderDetail> {
+    const order = await findOrderRow(this.prisma, id);
+    if (!isEditable(order.status)) {
+      throw conflict(
+        ERROR_CODES.ORDER_STATUS_INVALID,
+        `Order berstatus ${order.status} tidak bisa lagi menerima konfirmasi transfer`,
+      );
+    }
+    if (!order.prepayRequired) {
+      throw conflict(ERROR_CODES.PREPAY_NOT_REQUIRED, 'Order ini tidak wajib transfer');
+    }
+    if (order.prepaidConfirmed) return toOrderDetail(order);
+
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: order.id, status: order.status, prepaidConfirmed: false },
+        data: { prepaidConfirmed: true },
+      });
+      if (count === 0) throw statusChanged();
+      await recordAdminEvent(tx, {
+        orderId: order.id,
+        fromStatus: order.status,
+        toStatus: order.status,
+        adminId: user.id,
+        note: 'Transfer diterima',
+      });
+    });
+    return toOrderDetail(await findOrderRow(this.prisma, id));
+  }
+
+  /** Pembatalan wajib beralasan dan hanya sebelum ON_TRIP (FR-ORD-06). */
+  async cancel(user: AuthenticatedUser, id: string, body: CancelOrderBody): Promise<OrderDetail> {
+    const order = await findOrderRow(this.prisma, id);
+    if (!canCancel(order.status)) {
+      throw conflict(
+        ERROR_CODES.ORDER_NOT_CANCELLABLE,
+        `Order berstatus ${order.status} tidak bisa dibatalkan`,
+      );
+    }
+    return this.moveStatus(user, order.id, order.status, 'CANCELLED', {
+      note: body.reason,
+      cancelReason: body.reason,
+    });
+  }
+
+  private async moveStatus(
+    user: AuthenticatedUser,
+    id: string,
+    from: OrderStatus,
+    to: OrderStatus,
+    change: StatusChange,
+  ): Promise<OrderDetail> {
+    const { note, cancelReason, guard } = change;
+    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const { count } = await tx.order.updateMany({
+        where: { id, status: from, ...guard },
+        data: {
+          status: to,
+          statusChangedAt: new Date(),
+          ...(cancelReason ? { cancelReason } : {}),
+        },
+      });
+      if (count === 0) throw statusChanged();
+      await recordAdminEvent(tx, {
+        orderId: id,
+        fromStatus: from,
+        toStatus: to,
+        adminId: user.id,
+        note,
+      });
+    });
+    return toOrderDetail(await findOrderRow(this.prisma, id));
+  }
+}

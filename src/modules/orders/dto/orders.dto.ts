@@ -78,6 +78,51 @@ const createOrderBodySchema = z
     message: 'hanya untuk layanan TITIP',
   });
 
+/** Jemput, tujuan, dan jarak diubah bersamaan (jarak mengikuti aturan yang sama dengan pembuatan order). */
+function routeEditIsComplete(body: {
+  pickup?: object;
+  drop?: object;
+  distanceMeters?: number;
+}): boolean {
+  if (body.pickup && body.drop) {
+    return distanceMatchesRoute({
+      pickup: body.pickup,
+      drop: body.drop,
+      distanceMeters: body.distanceMeters,
+    });
+  }
+  return body.pickup === undefined && body.drop === undefined && body.distanceMeters === undefined;
+}
+
+const updateOrderBodySchema = z
+  .strictObject({
+    service: orderableServiceSchema.optional(),
+    pickup: routeFields.pickup.optional(),
+    drop: routeFields.drop.optional(),
+    distanceMeters: routeFields.distanceMeters,
+    scheduledAt: z.iso
+      .datetime({ offset: true })
+      .nullable()
+      .optional()
+      .meta({ description: 'Waktu jemput terjadwal baru; `null` menghapus jadwal' }),
+    note: z.string().trim().min(1).max(MAX_NOTE_LENGTH).nullable().optional(),
+    estPurchase: z.number().int().min(0).max(MAX_ESTIMATE).nullable().optional().meta({
+      description: 'Perkiraan belanja baru (hanya TITIP); `null` menghapusnya',
+    }),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'minimal satu field harus diisi',
+  })
+  .refine(routeEditIsComplete, {
+    path: ['pickup'],
+    message:
+      'jemput, tujuan, dan jarak diubah bersamaan; jarak wajib untuk titik bebas dan dilarang bila keduanya patokan',
+  });
+
+const cancelOrderBodySchema = z.strictObject({
+  reason: z.string().trim().min(1).max(MAX_NOTE_LENGTH).meta({ example: 'Customer membatalkan' }),
+});
+
 const statusListSchema = z
   .string()
   .refine((value) => parseStatusList(value) !== null, {
@@ -152,6 +197,8 @@ const orderMessagesSchema = z.array(
 );
 
 export class CreateOrderBodyDto extends createZodDto(createOrderBodySchema) {}
+export class UpdateOrderBodyDto extends createZodDto(updateOrderBodySchema) {}
+export class CancelOrderBodyDto extends createZodDto(cancelOrderBodySchema) {}
 export class ListOrdersQueryDto extends createZodDto(listOrdersQuerySchema) {}
 export class OrderResponseDto extends createZodDto(envelope(orderDetailSchema)) {}
 export class OrderListResponseDto extends createZodDto(paginatedEnvelope(orderCardSchema)) {}
@@ -159,6 +206,8 @@ export class OrderEventsResponseDto extends createZodDto(envelope(z.array(orderE
 export class OrderMessagesResponseDto extends createZodDto(envelope(orderMessagesSchema)) {}
 
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
+export type UpdateOrderBody = z.infer<typeof updateOrderBodySchema>;
+export type CancelOrderBody = z.infer<typeof cancelOrderBodySchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 export type OrderCard = z.infer<typeof orderCardSchema>;
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
