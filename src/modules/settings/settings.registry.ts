@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import { MAX_DISTANCE_METERS } from '../../common/constants/validation.constants';
 
 /** Batas atas yang masuk akal; mencegah salah ketik (mis. nol kelebihan) merusak tarif. */
 const MAX_RUPIAH = 100_000_000;
-const MAX_METERS = 1_000_000;
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -16,7 +16,7 @@ function isValidTimeZone(value: string): boolean {
 }
 
 const rupiah = z.number().int().min(0).max(MAX_RUPIAH);
-const meters = z.number().int().min(0).max(MAX_METERS);
+const meters = z.number().int().min(0).max(MAX_DISTANCE_METERS);
 const clockTime = z.string().regex(HH_MM, 'harus berformat HH:mm, mis. 05:30');
 const timeZone = z.string().refine(isValidTimeZone, 'zona waktu IANA tidak dikenal');
 const intBetween = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max);

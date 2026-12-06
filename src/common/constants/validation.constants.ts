@@ -6,3 +6,6 @@ export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
 
 export const PERSON_NAME_MAX_LENGTH = 100;
+
+/** Batas jarak yang masuk akal (1.000 km); mencegah salah ketik merusak tarif. */
+export const MAX_DISTANCE_METERS = 1_000_000;

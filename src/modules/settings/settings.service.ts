@@ -29,22 +29,26 @@ export class SettingsService {
     return this.resolve(await db.appSetting.findMany());
   }
 
-  /** Konfigurasi untuk `calculateFare`, dibaca langsung dari pengaturan terkini. */
-  async getTariffConfig(): Promise<TariffConfig> {
+  /**
+   * Konfigurasi tarif dan talangan dari pengaturan terkini, dibaca dalam satu query supaya
+   * satu quote selalu memakai nilai yang konsisten.
+   */
+  async getTariffSnapshot(): Promise<{
+    config: TariffConfig;
+    talangan: { fee: number; limit: number };
+  }> {
     const values = await this.getValues();
     return {
-      minFare: values['tariff.minFare'],
-      baseMeters: values['tariff.baseMeters'],
-      perKmFare: values['tariff.perKmFare'],
-      zoneLimitMeters: values['tariff.zoneLimitMeters'],
-      outOfZoneFactorPercent: values['tariff.outOfZoneFactorPercent'],
-      roundingStep: values['tariff.roundingStep'],
+      config: {
+        minFare: values['tariff.minFare'],
+        baseMeters: values['tariff.baseMeters'],
+        perKmFare: values['tariff.perKmFare'],
+        zoneLimitMeters: values['tariff.zoneLimitMeters'],
+        outOfZoneFactorPercent: values['tariff.outOfZoneFactorPercent'],
+        roundingStep: values['tariff.roundingStep'],
+      },
+      talangan: { fee: values['tariff.talanganFee'], limit: values['tariff.talanganLimit'] },
     };
-  }
-
-  async getTalangan(): Promise<{ fee: number; limit: number }> {
-    const values = await this.getValues();
-    return { fee: values['tariff.talanganFee'], limit: values['tariff.talanganLimit'] };
   }
 
   async list(db: Db = this.prisma): Promise<SettingItem[]> {
