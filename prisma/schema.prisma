@@ -95,3 +95,24 @@ model AppSetting {
   updatedAt DateTime @updatedAt
   updatedBy String?
 }
+
+/// Zona wilayah (dusun/area). `code` singkat dipakai di tombol bot Telegram (callback_data maks 64 byte).
+model Zone {
+  id         String         @id @default(cuid())
+  code       String         @unique
+  name       String
+  neighbors  ZoneNeighbor[] @relation("zone")
+  neighborOf ZoneNeighbor[] @relation("neighbor")
+}
+
+/// Relasi tetangga selalu dua arah: aplikasi menulis A→B dan B→A sekaligus (lihat zones.rules.ts).
+/// CHECK `zoneId <> neighborId` ditulis manual di migrasi.
+model ZoneNeighbor {
+  zoneId     String
+  neighborId String
+  zone       Zone   @relation("zone", fields: [zoneId], references: [id], onDelete: Cascade)
+  neighbor   Zone   @relation("neighbor", fields: [neighborId], references: [id], onDelete: Cascade)
+
+  @@id([zoneId, neighborId])
+  @@index([neighborId])
+}
