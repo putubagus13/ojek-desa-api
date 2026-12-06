@@ -37,6 +37,29 @@ describe('redactSensitive', () => {
     expect(input.password).toBe('x');
   });
 
+  it('nomor telepon disamarkan sebagian, bukan dibuang, agar audit masih bisa ditelusuri', () => {
+    expect(redactSensitive({ phone: '6281234567789', customerPhone: '6281234567789' })).toEqual({
+      phone: '62812****789',
+      customerPhone: '62812****789',
+    });
+  });
+
+  it('nomor telepon bersarang dan bukan string tersensor penuh', () => {
+    expect(redactSensitive({ customer: { phone: '6281234567789', name: 'Sari' } })).toEqual({
+      customer: { phone: '62812****789', name: 'Sari' },
+    });
+    expect(redactSensitive({ phone: 6281234567789 })).toEqual({ phone: REDACTED });
+  });
+
+  it('alamat bebas ketik customer tidak dicatat', () => {
+    expect(
+      redactSensitive({ pickup: { text: 'Jl. Mawar 5, rumah cat hijau' }, note: 'depan masjid' }),
+    ).toEqual({
+      pickup: { text: REDACTED },
+      note: 'depan masjid',
+    });
+  });
+
   it('memotong string yang sangat panjang agar audit tetap ringkas', () => {
     const result = redactSensitive({ note: 'a'.repeat(5000) }) as { note: string };
 
