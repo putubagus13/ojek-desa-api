@@ -1,0 +1,211 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { DriverRealtimeService } from '../drivers/driver-realtime.service';
+import { OrderRealtimeService } from '../orders/order-realtime.service';
+import { OrdersService } from '../orders/orders.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
+import { TelegramService } from '../telegram/telegram.service';
+import { buildDispatchCallback } from './dispatch-callback';
+import {
+  groupAssignedMessage,
+  groupExpiredMessage,
+  loserDm,
+  reminderDm,
+  roundPostMessage,
+  winnerDm,
+} from './dispatch.messages';
+import { KeyboardButton, orderKeyboard } from './dispatch.keyboards';
+import { CloseOutcome, OpenedRound } from './dispatch.types';
+
+type Assigned = Extract<CloseOutcome, { type: 'ASSIGNED' }>;
+type Expired = Extract<CloseOutcome, { type: 'EXPIRED' }>;
+
+const NO_KEYBOARD = {
+  reply_markup: { inline_keyboard: [] as { text: string; callback_data: string }[][] },
+};
+
+export const toInlineKeyboard = (
+  rows: KeyboardButton[][],
+): { inline_keyboard: { text: string; callback_data: string }[][] } => ({
+  inline_keyboard: rows.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callback }))),
+});
+
+/**
+ * Semua efek samping dispatch yang terjadi **setelah** transaksi commit: pesan Telegram (grup dan DM)
+ * dan event realtime. Kegagalan kirim tidak boleh membatalkan keputusan yang sudah sah; kegagalan
+ * dicatat dan dihitung ke kesehatan bot oleh `TelegramService`.
+ */
+@Injectable()
+export class DispatchNotifier {
+  private readonly logger = new Logger(DispatchNotifier.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly telegram: TelegramService,
+    private readonly realtime: RealtimeService,
+    private readonly orders: OrdersService,
+    private readonly orderRealtime: OrderRealtimeService,
+    private readonly drivers: DriverRealtimeService,
+  ) {}
+
+  /** Memposting ronde ke Grup Order; mengembalikan id pesan, atau `null` bila gagal. */
+  async postRound(opened: OpenedRound): Promise<number | null> {
+    const groupId = this.telegram.orderGroupId;
+    if (groupId === null) return null;
+    const order = await this.prisma.order.findUniqueOrThrow({
+      where: { id: opened.orderId },
+      select: {
+        dailyNumber: true,
+        service: true,
+        distanceMeters: true,
+        fare: true,
+        isOutOfZone: true,
+        estPurchase: true,
+        pickupZone: { select: { name: true } },
+        pickupLandmark: { select: { name: true } },
+        dropLandmark: { select: { name: true } },
+      },
+    });
+    const text = roundPostMessage({
+      dailyNumber: order.dailyNumber,
+      service: order.service,
+      pickupZoneName: order.pickupZone.name,
+      pickupLandmark: order.pickupLandmark?.name ?? null,
+      dropLandmark: order.dropLandmark?.name ?? null,
+      distanceMeters: order.distanceMeters,
+      fare: order.fare,
+      isOutOfZone: order.isOutOfZone,
+      estPurchase: order.estPurchase,
+      windowSec: opened.windowSec,
+      attempt: opened.attempt,
+    });
+    const take = [
+      [
+        {
+          text: 'AMBIL',
+          callback: buildDispatchCallback({ type: 'TAKE', roundId: opened.roundId }),
+        },
+      ],
+    ];
+    return this.telegram.sendMessage(groupId, text, { reply_markup: toInlineKeyboard(take) });
+  }
+
+  async roundOpened(opened: OpenedRound): Promise<void> {
+    this.realtime.emit('dispatch.round_opened', {
+      orderId: opened.orderId,
+      roundId: opened.roundId,
+      closesAt: opened.closesAt.toISOString(),
+      attempt: opened.attempt,
+    });
+    await this.publishOrder(opened.orderId, opened.fromStatus);
+  }
+
+  interestAdded(roundId: string, driverId: string, count: number): void {
+    this.realtime.emit('dispatch.interest_added', { roundId, driverId, count });
+  }
+
+  /** Setelah penetapan: ubah pesan grup, DM detail ke pemenang, DM alasan ke yang kalah, kabari dashboard. */
+  async afterAssigned(outcome: Assigned): Promise<void> {
+    const groupId = this.telegram.orderGroupId;
+    if (groupId !== null && outcome.groupMessageId !== null) {
+      await this.telegram.editMessage(
+        groupId,
+        outcome.groupMessageId,
+        groupAssignedMessage(outcome.dailyNumber, outcome.winner.name, outcome.winner.plate),
+        NO_KEYBOARD,
+      );
+    }
+    await this.sendWinnerDetail(outcome);
+    for (const loser of outcome.losers) {
+      await this.telegram.sendMessage(
+        loser.telegramUserId,
+        loserDm(outcome.dailyNumber, loser.result),
+      );
+    }
+    this.realtime.emit('dispatch.assigned', {
+      orderId: outcome.orderId,
+      driverId: outcome.winner.id,
+      decidedBy: 'BOT',
+    });
+    await this.publishDriver(outcome.winner.id);
+    await this.publishOrder(outcome.orderId, 'WAITING_DRIVER');
+  }
+
+  /** Ronde kedaluwarsa tanpa pemenang. `willRetry = false` berarti dispatch menyerah (alert NO_DRIVER). */
+  async afterExpired(outcome: Expired, willRetry: boolean): Promise<void> {
+    const groupId = this.telegram.orderGroupId;
+    if (groupId !== null && outcome.groupMessageId !== null) {
+      await this.telegram.editMessage(
+        groupId,
+        outcome.groupMessageId,
+        groupExpiredMessage(outcome.dailyNumber, willRetry),
+        NO_KEYBOARD,
+      );
+    }
+    if (willRetry) return;
+    this.realtime.emit('dispatch.no_driver', { orderId: outcome.orderId });
+    await this.publishOrder(outcome.orderId, 'WAITING_DRIVER');
+  }
+
+  /** Ronde ulang: DM ke driver teratas agar tahu ada order yang belum diambil. */
+  async remind(dailyNumber: number, telegramUserIds: bigint[]): Promise<void> {
+    for (const id of telegramUserIds) await this.telegram.sendMessage(id, reminderDm(dailyNumber));
+  }
+
+  private async sendWinnerDetail(outcome: Assigned): Promise<void> {
+    const order = await this.prisma.order.findUniqueOrThrow({
+      where: { id: outcome.orderId },
+      select: {
+        service: true,
+        pickupText: true,
+        dropText: true,
+        distanceMeters: true,
+        fare: true,
+        estPurchase: true,
+        note: true,
+        scheduledAt: true,
+        customer: { select: { name: true, phone: true } },
+      },
+    });
+    const timeZone = (await this.settings.getValues())['app.timezone'];
+    const text = winnerDm({
+      dailyNumber: outcome.dailyNumber,
+      service: order.service,
+      customerName: order.customer.name,
+      customerPhone: order.customer.phone,
+      pickupText: order.pickupText,
+      dropText: order.dropText,
+      distanceMeters: order.distanceMeters,
+      fare: order.fare,
+      estPurchase: order.estPurchase,
+      note: order.note,
+      scheduledAt: order.scheduledAt,
+      timeZone,
+    });
+    const sent = await this.telegram.sendMessage(outcome.winner.telegramUserId, text, {
+      reply_markup: toInlineKeyboard(orderKeyboard(outcome.orderId, 'ASSIGNED')),
+    });
+    if (sent === null) {
+      this.logger.warn(
+        `DM detail order ${outcome.orderId} ke driver ${outcome.winner.id} gagal terkirim`,
+      );
+    }
+  }
+
+  private async publishOrder(
+    orderId: string,
+    from: Parameters<OrderRealtimeService['updated']>[1]['from'],
+  ): Promise<void> {
+    this.orderRealtime.updated(await this.orders.getDetail(orderId), { from, actor: null });
+  }
+
+  private async publishDriver(driverId: string): Promise<void> {
+    const driver = await this.prisma.driver.findUnique({
+      where: { id: driverId },
+      select: { id: true, workStatus: true, zoneId: true, readySince: true, lastActivityAt: true },
+    });
+    if (driver) this.drivers.statusChanged(driver);
+  }
+}

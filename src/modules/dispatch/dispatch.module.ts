@@ -1,0 +1,36 @@
+import { Module } from '@nestjs/common';
+import { DriversModule } from '../drivers/drivers.module';
+import { OrdersModule } from '../orders/orders.module';
+import { QueueModule } from '../queue/queue.module';
+import { RealtimeModule } from '../realtime/realtime.module';
+import { SettingsModule } from '../settings/settings.module';
+import { TelegramModule } from '../telegram/telegram.module';
+import { DispatchCandidatesService } from './dispatch-candidates.service';
+import { DispatchCloseService } from './dispatch-close.service';
+import { DispatchNotifier } from './dispatch-notifier.service';
+import { DispatchRoundService } from './dispatch-round.service';
+import { DispatchSweeper } from './dispatch-sweeper.service';
+import { DispatchController } from './dispatch.controller';
+import { DispatchProcessor } from './dispatch.processor';
+
+@Module({
+  imports: [
+    DriversModule,
+    OrdersModule,
+    QueueModule,
+    RealtimeModule,
+    SettingsModule,
+    TelegramModule,
+  ],
+  controllers: [DispatchController],
+  providers: [
+    DispatchCandidatesService,
+    DispatchRoundService,
+    DispatchCloseService,
+    DispatchNotifier,
+    DispatchProcessor,
+    DispatchSweeper,
+  ],
+  exports: [DispatchRoundService, DispatchCandidatesService, DispatchNotifier],
+})
+export class DispatchModule {}

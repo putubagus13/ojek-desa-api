@@ -1,0 +1,48 @@
+import { OrderStatus } from '@prisma/client';
+import { LossReason } from './dispatch.ranking';
+
+export type RoundActor = { type: 'ADMIN'; userId: string } | { type: 'SYSTEM' };
+
+export interface OpenRoundInput {
+  orderId: string;
+  actor: RoundActor;
+  /** 1 = ronde pertama; 2 = ronde ulang otomatis. */
+  attempt?: number;
+}
+
+export interface OpenedRound {
+  roundId: string;
+  orderId: string;
+  attempt: number;
+  closesAt: Date;
+  windowSec: number;
+  /** Status order sebelum ronde dibuka; dipakai untuk membatalkan dengan rapi bila pos grup gagal. */
+  fromStatus: OrderStatus;
+}
+
+export type InterestOutcome =
+  | { status: 'RECORDED' | 'ALREADY'; count: number }
+  | { status: 'ROUND_CLOSED' | 'NOT_READY' | 'EXCLUDED' };
+
+export interface Loser {
+  driverId: string;
+  telegramUserId: bigint;
+  result: LossReason | 'INELIGIBLE';
+}
+
+export interface RoundContext {
+  roundId: string;
+  orderId: string;
+  attempt: number;
+  dailyNumber: number;
+  groupMessageId: number | null;
+}
+
+export type CloseOutcome =
+  | { type: 'SKIPPED' }
+  | (RoundContext & {
+      type: 'ASSIGNED';
+      winner: { id: string; name: string; plate: string; telegramUserId: bigint };
+      losers: Loser[];
+    })
+  | (RoundContext & { type: 'EXPIRED' });
