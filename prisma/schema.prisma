@@ -27,6 +27,23 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum DriverAccountStatus {
+  PENDING_ACTIVATION
+  LINKED
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+  ON_LEAVE
+}
+
+enum DriverWorkStatus {
+  OFF
+  READY
+  BUSY
+  BREAK
+  UNRESPONSIVE
+}
+
 enum ActorType {
   ADMIN
   DRIVER
@@ -124,6 +141,7 @@ model Zone {
   neighborOf ZoneNeighbor[] @relation("neighbor")
   landmarks  Landmark[]
   orders     Order[]
+  drivers    Driver[]
 }
 
 /// Relasi tetangga selalu dua arah: aplikasi menulis A→B dan B→A sekaligus (lihat zones.rules.ts).
@@ -209,6 +227,7 @@ model Order {
   prepaidConfirmed Boolean      @default(false)
   scheduledAt      DateTime?
   note             String?
+  driverId         String?
   createdById      String
   cancelReason     String?
   createdAt        DateTime     @default(now())
@@ -217,12 +236,14 @@ model Order {
   dropLandmark     Landmark?    @relation("OrderDrop", fields: [dropLandmarkId], references: [id], onDelete: Restrict)
   pickupZone       Zone         @relation(fields: [pickupZoneId], references: [id], onDelete: Restrict)
   createdBy        User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  driver           Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
   events           OrderEvent[]
 
   @@unique([dateKey, dailyNumber])
   @@index([status])
   @@index([createdAt])
   @@index([customerId])
+  @@index([driverId])
 }
 
 /// Riwayat perubahan status (FR-ORD-04). Hanya ditambah, tidak diubah.
@@ -238,4 +259,32 @@ model OrderEvent {
   order      Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
   @@index([orderId, createdAt])
+}
+
+/// Driver tidak login ke dashboard; satu-satunya jalur masuknya adalah akun Telegram yang tertaut.
+/// Kode aktivasi disimpan sebagai hash (sama seperti refresh token): kebocoran database tidak
+/// membuka akun driver mana pun. `photoKey` adalah kunci berkas di penyimpanan, bukan URL.
+model Driver {
+  id                  String              @id @default(cuid())
+  name                String
+  phone               String              @unique
+  vehicle             String
+  plate               String
+  photoKey            String?
+  telegramUserId      BigInt?             @unique
+  activationCodeHash  String?             @unique
+  activationExpiresAt DateTime?
+  accountStatus       DriverAccountStatus @default(PENDING_ACTIVATION)
+  workStatus          DriverWorkStatus    @default(OFF)
+  zoneId              String?
+  headingToZone       Boolean             @default(false)
+  readySince          DateTime?
+  lastActivityAt      DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  zone                Zone?               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  orders              Order[]
+
+  @@index([accountStatus, workStatus])
+  @@index([zoneId])
 }
