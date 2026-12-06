@@ -7,6 +7,30 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+Sprint S3: customer, order, dan realtime.
+
+### Added
+
+- **Customer** (FR-CUS-01..03): `GET/POST /customers`, `PATCH /customers/:id`. Nomor WhatsApp dinormalisasi ke `62…` dan unik; pencarian menerima nama atau nomor dalam format apa pun. Customer dibuat otomatis saat order pertamanya.
+- **Order** (FR-ORD-01..07): `POST /orders`, `GET /orders` (filter `status`, `date`, `customerId`, `q`; berpaginasi), `GET /orders/:id`, `PATCH /orders/:id`, `POST /orders/:id/confirm`, `/mark-prepaid`, `/cancel`, `GET /orders/:id/events`, `GET /orders/:id/messages`. Kode `YYMMDD-NNN` menurut `app.timezone` (dijaga advisory lock + unique), snapshot tarif/jarak, wajib transfer untuk TITIP di atas batas talangan atau customer `mustPrepay`, jadwal maksimal 30 hari, teks siap salin tanpa nomor telepon.
+- **Alur status** dijaga satu fungsi `canTransition`. Setiap aksi memakai UPDATE bersyarat status asal, sehingga dua admin yang bertabrakan tidak saling menimpa (`409 ORDER_STATUS_INVALID`). Order `CONFIRMED` yang diubah (layanan/rute/jarak/tarif/jadwal, atau menjadi terkunci) kembali ke `NEW`.
+- **Realtime** (FR-RT-01): Socket.IO namespace `/realtime` dengan autentikasi handshake, hanya OWNER/ADMIN, koneksi diputus saat access token habis. Event `order.created`, `order.updated`, `order.status_changed`, `alert.raised`, `alert.cleared` dikirim setelah transaksi commit.
+- **Alert order** (FR-ORD-09): `NOT_HEADING` (`alert.notHeadingMin`) dan `NO_PICKUP` (`alert.noPickupMin`), field `alert` pada kartu order, pemindaian tiap 30 detik. Alert "tidak ada driver" menyusul di S4.
+- Model `Customer`, `Order`, `OrderEvent`; enum `OrderStatus`, `ActorType`. Kode error baru: `PHONE_INVALID`, `CUSTOMER_PHONE_TAKEN`, `CUSTOMER_NOT_FOUND`, `ORDER_NOT_FOUND`, `ORDER_ZONE_INVALID`, `SCHEDULE_INVALID`, `ORDER_NOT_EDITABLE`, `ORDER_STATUS_INVALID`, `ORDER_NOT_CANCELLABLE`, `PREPAY_REQUIRED`, `PREPAY_NOT_REQUIRED`, `LANDMARK_IN_USE`.
+- Dependensi: `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io`, `@nestjs/schedule`; dev: `socket.io-client` (alasan di ADR-0014).
+
+### Changed
+
+- Menghapus patokan yang dipakai order ditolak (`409 LANDMARK_IN_USE`). `DELETE /zones/:id` kini juga ditolak untuk zona yang dipakai order; `details` `ZONE_IN_USE` menjadi `{ landmarkCount, orderCount }`.
+- Audit log menyamarkan nomor telepon (`62812****789`) dan menyensor teks alamat; query string tidak dicatat.
+
+### Notes
+
+- Tidak ada variabel env baru.
+- State alert yang sedang menyala disimpan di memori proses; untuk lebih dari satu instance perlu dipindah ke Redis (ADR-0014).
+
 ## [0.3.0] - 2026-12-07
 
 Sprint S2: data master, tarif, dan pengaturan.

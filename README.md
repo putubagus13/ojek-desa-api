@@ -167,6 +167,19 @@ Yang dibutuhkan:
 
 Tips: pilih titik di tepi jalan yang bisa dilalui motor karena jarak dihitung lewat rute jalan; sertakan tempat yang sering disebut customer (pasar, sekolah, puskesmas, balai desa, warung besar, pangkalan ojek); setiap zona minimal punya satu patokan. Seed aman diulang: data yang sudah ada diperbarui dan yang tidak ada di berkas **tidak dihapus**. Kesalahan isi berkas (kode dobel, tetangga tak dikenal, koordinat 0,0) dilaporkan sekaligus dan seed berhenti. Jarak tidak diisi seed; hitung lewat langkah 2.
 
+## Customer, order, dan realtime
+
+- **Customer** (`/customers`): dicari dengan nama atau nomor WhatsApp. Nomor dinormalisasi ke `62…` (`0812…`, `+62 812…`, dan `812…` dianggap sama). Customer juga dibuat otomatis saat order pertamanya.
+- **Order** (`/orders`): jemput dan tujuan berupa patokan (jarak dari tabel) atau titik bebas (jarak manual). Tarif dan jarak disimpan sebagai snapshot. Kode `YYMMDD-NNN` menurut `app.timezone`. Status berjalan lewat `confirm` → (dispatch, S4) → selesai, atau `cancel` dengan alasan. Order TITIP di atas batas talangan atau milik customer `mustPrepay` terkunci sampai `mark-prepaid`. Setiap perubahan tercatat di `GET /orders/{id}/events`, dan `GET /orders/{id}/messages` memberi teks siap salin ke WhatsApp.
+- **Alert** order (FR-ORD-09): `NOT_HEADING` dan `NO_PICKUP` menyala bila order terlalu lama di status itu (batas `alert.notHeadingMin`, `alert.noPickupMin`). Dipindai tiap 30 detik dan tampil di field `alert` pada kartu order.
+- **Realtime** (Socket.IO, namespace `/realtime`): hanya OWNER/ADMIN, token dikirim di handshake (`auth: { token }`), koneksi putus saat access token habis. Event: `order.created`, `order.updated`, `order.status_changed`, `alert.raised`, `alert.cleared`. Detail dan aturan sambung ulang: `../ojek-desa-docs/api/CONTRACT.md`.
+
+Mencoba realtime dari terminal (setelah login dan mengambil `accessToken`):
+
+```bash
+node -e "require('socket.io-client').io('http://localhost:3000/realtime',{auth:{token:process.env.TOKEN}}).onAny((e,p)=>console.log(e,JSON.stringify(p)))"
+```
+
 ## Pemecahan masalah
 
 - **Server uji lama masih berjalan di port 3000** (permintaan dijawab build lama, mis. `404` pada rute baru). Cek dengan `lsof -nP -iTCP:3000 -sTCP:LISTEN`, lalu hentikan proses `node dist/main` yang tersisa. Saat uji manual, jalankan dengan `PORT=3100` agar tidak bentrok.
