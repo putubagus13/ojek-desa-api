@@ -1,6 +1,5 @@
-// Skema awal (Sprint S0): hanya Role dan User.
-// Model lain (RefreshToken, AdminShift, Zone, dst.) ditambahkan bersama sprint yang memakainya;
-// lihat PRD bagian 12 untuk skema lengkap.
+// Skema bertahap mengikuti PRD bagian 12. Model baru ditambahkan bersama sprint yang memakainya.
+// S0: Role, User. S1: RefreshToken, AdminShift, AuditLog.
 
 generator client {
   provider = "prisma-client-js"
@@ -18,15 +17,64 @@ enum Role {
 }
 
 model User {
-  id                     String    @id @default(cuid())
-  username               String    @unique
+  id                     String         @id @default(cuid())
+  username               String         @unique
   name                   String
   role                   Role
   passwordHash           String
-  canManualDispatch      Boolean   @default(false)
+  canManualDispatch      Boolean        @default(false)
   dispatchKeyHash        String?
-  dispatchKeyFailCount   Int       @default(0)
+  dispatchKeyFailCount   Int            @default(0)
   dispatchKeyLockedUntil DateTime?
-  isActive               Boolean   @default(true)
-  createdAt              DateTime  @default(now())
+  isActive               Boolean        @default(true)
+  createdAt              DateTime       @default(now())
+  shifts                 AdminShift[]
+  refreshTokens          RefreshToken[]
+}
+
+/// Refresh token disimpan sebagai hash SHA-256; token aslinya hanya ada di cookie klien.
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+/// Hanya satu shift aktif (`endedAt IS NULL`) pada satu waktu. Dijamin oleh partial unique index
+/// `AdminShift_single_active_key` yang ditulis manual di migrasi (Prisma tidak bisa mengungkapkannya).
+model AdminShift {
+  id             String    @id @default(cuid())
+  userId         String
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+  lateMinutes    Int       @default(0)
+  handoverNote   String?
+  handoverReadAt DateTime?
+  summary        Json?
+  user           User      @relation(fields: [userId], references: [id])
+
+  @@index([endedAt])
+  @@index([userId, startedAt])
+}
+
+/// Hanya ditulis lewat AuditService dan hanya dibaca lewat API; tidak ada endpoint ubah/hapus.
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  reason    String?
+  elevated  Boolean  @default(false)
+  data      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
 }
