@@ -92,6 +92,27 @@ export class CustomersService {
     }
   }
 
+  /**
+   * Customer otomatis dibuat saat order pertama (FR-CUS-02). `upsert` atomik di database, jadi dua order
+   * pertama bersamaan untuk nomor yang sama tidak bentrok. Nama hanya diisi bila customer belum punya nama.
+   */
+  async findOrCreate(
+    tx: Prisma.TransactionClient,
+    input: { phone: string; name?: string },
+  ): Promise<Customer> {
+    const phone = normalizePhone(input.phone);
+    if (!phone) throw invalidPhone();
+    const customer = await tx.customer.upsert({
+      where: { phone },
+      create: { phone, name: input.name },
+      update: {},
+    });
+    if (input.name && !customer.name) {
+      return tx.customer.update({ where: { id: customer.id }, data: { name: input.name } });
+    }
+    return customer;
+  }
+
   async update(id: string, patch: UpdateCustomerBody): Promise<CustomerItem> {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.customer.findUnique({ where: { id } });

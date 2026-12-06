@@ -105,6 +105,16 @@ export class DistancesService {
     });
   }
 
+  /** Patokan beserta zonanya; dipakai order untuk menyimpan snapshot nama dan zona. */
+  async findLandmark(id: string): Promise<{ id: string; name: string; zoneId: string }> {
+    const landmark = await this.prisma.landmark.findUnique({
+      where: { id },
+      select: { id: true, name: true, zoneId: true },
+    });
+    if (!landmark) throw landmarkNotFound();
+    return landmark;
+  }
+
   /**
    * Jarak rute dari patokan jemput ke patokan tujuan untuk quote tarif. Patokan yang sama berjarak 0.
    * @throws ConflictException `DISTANCE_NOT_AVAILABLE` bila pasangan belum dihitung maupun diisi manual.

@@ -1,0 +1,93 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { ERROR_CODES } from '../../common/constants/error-codes';
+import { PrismaService } from '../../prisma/prisma.service';
+import { DistancesService } from '../landmarks/distances.service';
+
+type PickupInput = { landmarkId: string } | { text: string; zoneId: string };
+type DropInput = { landmarkId: string } | { text: string };
+
+export interface RouteInput {
+  pickup: PickupInput;
+  drop: DropInput;
+  distanceMeters?: number;
+}
+
+export interface ResolvedRoute {
+  pickupLandmarkId: string | null;
+  dropLandmarkId: string | null;
+  pickupText: string;
+  dropText: string;
+  pickupZoneId: string;
+  distanceMeters: number;
+}
+
+/**
+ * Mengubah masukan rute (patokan atau titik bebas) menjadi data yang disimpan di order: teks
+ * (snapshot nama patokan), zona jemput, dan jarak. Jarak dari tabel antar patokan bila keduanya
+ * patokan; selain itu jarak manual dari admin.
+ */
+@Injectable()
+export class OrderRouteResolver {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly distances: DistancesService,
+  ) {}
+
+  async resolve(input: RouteInput): Promise<ResolvedRoute> {
+    const pickup = await this.resolvePickup(input.pickup);
+    const drop = await this.resolveDrop(input.drop);
+    const distanceMeters = await this.resolveDistance(input, pickup.landmarkId, drop.landmarkId);
+
+    return {
+      pickupLandmarkId: pickup.landmarkId,
+      dropLandmarkId: drop.landmarkId,
+      pickupText: pickup.text,
+      dropText: drop.text,
+      pickupZoneId: pickup.zoneId,
+      distanceMeters,
+    };
+  }
+
+  private async resolvePickup(
+    pickup: PickupInput,
+  ): Promise<{ landmarkId: string | null; text: string; zoneId: string }> {
+    if ('landmarkId' in pickup) {
+      const landmark = await this.distances.findLandmark(pickup.landmarkId);
+      return { landmarkId: landmark.id, text: landmark.name, zoneId: landmark.zoneId };
+    }
+    const zone = await this.prisma.zone.findUnique({
+      where: { id: pickup.zoneId },
+      select: { id: true },
+    });
+    if (!zone) {
+      throw new BadRequestException({
+        code: ERROR_CODES.ORDER_ZONE_INVALID,
+        message: 'Zona titik jemput tidak ditemukan',
+      });
+    }
+    return { landmarkId: null, text: pickup.text, zoneId: zone.id };
+  }
+
+  private async resolveDrop(drop: DropInput): Promise<{ landmarkId: string | null; text: string }> {
+    if ('landmarkId' in drop) {
+      const landmark = await this.distances.findLandmark(drop.landmarkId);
+      return { landmarkId: landmark.id, text: landmark.name };
+    }
+    return { landmarkId: null, text: drop.text };
+  }
+
+  private async resolveDistance(
+    input: RouteInput,
+    pickupId: string | null,
+    dropId: string | null,
+  ): Promise<number> {
+    if (pickupId && dropId) return (await this.distances.routeBetween(pickupId, dropId)).meters;
+    if (input.distanceMeters === undefined) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Jarak wajib diisi untuk titik bebas',
+      });
+    }
+    return input.distanceMeters;
+  }
+}

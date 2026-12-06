@@ -8,5 +8,7 @@ import { TariffService } from './tariff.service';
   imports: [SettingsModule, LandmarksModule],
   controllers: [TariffController],
   providers: [TariffService],
+  // OrdersService menghitung tarif lewat service yang sama dengan quote.
+  exports: [TariffService],
 })
 export class TariffModule {}

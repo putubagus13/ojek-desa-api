@@ -1,0 +1,166 @@
+import { OrderStatus } from '@prisma/client';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { MAX_DISTANCE_METERS } from '../../../common/constants/validation.constants';
+import { envelope, paginatedEnvelope } from '../../../common/dto/envelope';
+import { paginationQuerySchema } from '../../../common/dto/pagination';
+import { phoneInputSchema } from '../../customers/dto/customers.dto';
+import { dateToDateKey, parseStatusList } from '../order-query.rules';
+
+const MAX_TEXT_LENGTH = 200;
+const MAX_NOTE_LENGTH = 500;
+const MAX_ESTIMATE = 100_000_000;
+const SEARCH_MAX_LENGTH = 50;
+
+/** Layanan MVP (PRD 3.1). MAKAN dan SEKOLAH (M2) belum bisa dipesan. */
+export const ORDERABLE_SERVICES = ['OJEK', 'ANTAR', 'TITIP'] as const;
+const orderableServiceSchema = z.enum(ORDERABLE_SERVICES);
+
+const freeTextSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
+
+/** Jemput: patokan, atau titik bebas (teks + zona, karena zona menentukan driver yang dipanggil). */
+const pickupSchema = z.union([
+  z.strictObject({ landmarkId: z.string().min(1) }),
+  z.strictObject({ text: freeTextSchema, zoneId: z.string().min(1) }),
+]);
+const dropSchema = z.union([
+  z.strictObject({ landmarkId: z.string().min(1) }),
+  z.strictObject({ text: freeTextSchema }),
+]);
+
+export const routeFields = {
+  pickup: pickupSchema.meta({
+    description: 'Patokan (`{ landmarkId }`) atau titik bebas (`{ text, zoneId }`)',
+  }),
+  drop: dropSchema.meta({
+    description: 'Patokan (`{ landmarkId }`) atau titik bebas (`{ text }`)',
+  }),
+  distanceMeters: z.number().int().min(0).max(MAX_DISTANCE_METERS).optional().meta({
+    description: 'Wajib bila jemput atau tujuan titik bebas; dilarang bila keduanya patokan.',
+  }),
+};
+
+/** Jarak manual wajib untuk titik bebas dan terlarang bila jemput dan tujuan sama-sama patokan. */
+export function distanceMatchesRoute(route: {
+  pickup: object;
+  drop: object;
+  distanceMeters?: number;
+}): boolean {
+  const bothLandmarks = 'landmarkId' in route.pickup && 'landmarkId' in route.drop;
+  return bothLandmarks ? route.distanceMeters === undefined : route.distanceMeters !== undefined;
+}
+
+const DISTANCE_MESSAGE = {
+  path: ['distanceMeters'],
+  message: 'wajib untuk titik bebas dan tidak boleh diisi bila jemput dan tujuan sama-sama patokan',
+};
+
+const createOrderBodySchema = z
+  .object({
+    service: orderableServiceSchema.meta({ example: 'OJEK' }),
+    customer: z.object({
+      phone: phoneInputSchema,
+      name: z.string().trim().min(1).max(100).optional(),
+    }),
+    ...routeFields,
+    scheduledAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .meta({ description: 'Waktu jemput terjadwal (ISO 8601, di masa depan, maks. 30 hari)' }),
+    note: z.string().trim().min(1).max(MAX_NOTE_LENGTH).optional(),
+    estPurchase: z.number().int().min(0).max(MAX_ESTIMATE).optional().meta({
+      description: 'Perkiraan belanja (rupiah). Hanya untuk TITIP.',
+    }),
+  })
+  .refine(distanceMatchesRoute, DISTANCE_MESSAGE)
+  .refine((body) => body.estPurchase === undefined || body.service === 'TITIP', {
+    path: ['estPurchase'],
+    message: 'hanya untuk layanan TITIP',
+  });
+
+const statusListSchema = z
+  .string()
+  .refine((value) => parseStatusList(value) !== null, {
+    message: 'harus daftar status yang dikenal dipisah koma, mis. NEW,CONFIRMED',
+  })
+  .meta({ example: 'NEW,CONFIRMED' });
+
+const listOrdersQuerySchema = paginationQuerySchema.extend({
+  status: statusListSchema.optional(),
+  date: z
+    .string()
+    .refine((value) => dateToDateKey(value) !== null, {
+      message: 'harus tanggal YYYY-MM-DD yang valid',
+    })
+    .optional()
+    .meta({ description: 'Tanggal order menurut zona waktu aplikasi', example: '2026-12-07' }),
+  customerId: z.string().optional(),
+  q: z.string().trim().max(SEARCH_MAX_LENGTH).optional().meta({
+    description: 'Kode/nomor order (mis. `027`), nomor WhatsApp, atau nama customer',
+  }),
+});
+
+const orderStatusSchema = z.enum(OrderStatus);
+
+const orderCardSchema = z.object({
+  id: z.string(),
+  code: z.string().meta({ example: '261207-027' }),
+  dailyNumber: z.number().int().meta({ description: 'Tampil sebagai #027', example: 27 }),
+  service: z.enum(['OJEK', 'ANTAR', 'TITIP', 'MAKAN', 'SEKOLAH']),
+  status: orderStatusSchema,
+  statusChangedAt: z.iso
+    .datetime()
+    .meta({ description: 'Sejak kapan di status ini (untuk timer)' }),
+  customer: z.object({ id: z.string(), name: z.string().nullable(), phone: z.string() }),
+  pickup: z.object({ landmarkId: z.string().nullable(), text: z.string(), zoneId: z.string() }),
+  drop: z.object({ landmarkId: z.string().nullable(), text: z.string() }),
+  distanceMeters: z.number().int(),
+  fare: z.number().int().meta({ description: 'Tarif (snapshot saat order dibuat/diubah)' }),
+  isOutOfZone: z.boolean(),
+  estPurchase: z.number().int().nullable(),
+  prepayRequired: z.boolean(),
+  prepaidConfirmed: z.boolean(),
+  locked: z.boolean().meta({
+    description: 'Wajib transfer dan belum dikonfirmasi: belum bisa dikonfirmasi/diproses',
+  }),
+  scheduledAt: z.iso.datetime().nullable(),
+  note: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+
+const orderDetailSchema = orderCardSchema.extend({
+  cancelReason: z.string().nullable(),
+  createdBy: z.object({ id: z.string(), name: z.string() }),
+});
+
+const orderEventSchema = z.object({
+  id: z.string(),
+  fromStatus: orderStatusSchema.nullable(),
+  toStatus: orderStatusSchema,
+  actorType: z.enum(['ADMIN', 'DRIVER', 'BOT', 'SYSTEM']),
+  actor: z.object({ id: z.string(), name: z.string() }).nullable(),
+  note: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+
+const orderMessagesSchema = z.array(
+  z.object({
+    type: z.enum(['CONFIRMATION', 'SEARCHING_DRIVER', 'THANKS']),
+    title: z.string().meta({ example: 'Konfirmasi tarif' }),
+    text: z.string().meta({ description: 'Siap disalin ke WhatsApp' }),
+  }),
+);
+
+export class CreateOrderBodyDto extends createZodDto(createOrderBodySchema) {}
+export class ListOrdersQueryDto extends createZodDto(listOrdersQuerySchema) {}
+export class OrderResponseDto extends createZodDto(envelope(orderDetailSchema)) {}
+export class OrderListResponseDto extends createZodDto(paginatedEnvelope(orderCardSchema)) {}
+export class OrderEventsResponseDto extends createZodDto(envelope(z.array(orderEventSchema))) {}
+export class OrderMessagesResponseDto extends createZodDto(envelope(orderMessagesSchema)) {}
+
+export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
+export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+export type OrderCard = z.infer<typeof orderCardSchema>;
+export type OrderDetail = z.infer<typeof orderDetailSchema>;
+export type OrderEventItem = z.infer<typeof orderEventSchema>;
+export type OrderMessageItem = z.infer<typeof orderMessagesSchema>[number];
