@@ -23,6 +23,7 @@ import { LOGIN_RATE_LIMIT_KEY } from './modules/auth/login-rate-limit.decorator'
 import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { LandmarksModule } from './modules/landmarks/landmarks.module';
+import { QueueModule } from './modules/queue/queue.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { TariffModule } from './modules/tariff/tariff.module';
@@ -79,6 +80,7 @@ const reflector = new Reflector();
     CustomersModule,
     DriversModule,
     DriverBotModule,
+    QueueModule,
     OrdersModule,
     HealthModule,
   ],

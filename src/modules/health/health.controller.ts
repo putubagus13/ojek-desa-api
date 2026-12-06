@@ -11,6 +11,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { SkipEnvelope } from '../../common/decorators/skip-envelope.decorator';
 import { TelegramHealthIndicator } from '../telegram/telegram.health';
 import { PrismaHealthIndicator } from './prisma.health';
+import { RedisHealthIndicator } from './redis.health';
 
 /**
  * Endpoint publik: dipanggil monitor uptime dan load balancer yang tidak punya kredensial.
@@ -26,13 +27,15 @@ export class HealthController {
     private readonly health: HealthCheckService,
     private readonly database: PrismaHealthIndicator,
     private readonly telegram: TelegramHealthIndicator,
+    private readonly redis: RedisHealthIndicator,
   ) {}
 
   @Get()
   @HealthCheck()
   @ApiOperation({
     summary: 'Cek kesehatan layanan',
-    description: 'Mengecek koneksi database. Mengembalikan 503 bila ada dependensi yang mati.',
+    description:
+      'Mengecek database dan Redis (503 bila mati) serta keadaan bot Telegram (informatif).',
   })
   @ApiOkResponse({
     description: 'Semua dependensi sehat',
@@ -60,6 +63,7 @@ export class HealthController {
   check(): Promise<HealthCheckResult> {
     return this.health.check([
       () => this.database.isHealthy('database'),
+      () => this.redis.isHealthy('redis'),
       () => this.telegram.isHealthy('telegram'),
     ]);
   }

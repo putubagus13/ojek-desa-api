@@ -151,6 +151,26 @@ describe('validateEnv (bot Telegram dan unggahan)', () => {
     },
   );
 
+  it('id grup order: angka (negatif untuk grup), kosong dianggap tidak diisi, bentuk lain ditolak', () => {
+    expect(
+      validateEnv({ ...VALID_ENV, TELEGRAM_ORDER_GROUP_ID: '-1005707372123' })
+        .TELEGRAM_ORDER_GROUP_ID,
+    ).toBe(-1005707372123);
+    expect(
+      validateEnv({ ...VALID_ENV, TELEGRAM_ORDER_GROUP_ID: '' }).TELEGRAM_ORDER_GROUP_ID,
+    ).toBeUndefined();
+    for (const bad of ['grup', '-100abc', '12', '1.5', '@grup']) {
+      expect(() => validateEnv({ ...VALID_ENV, TELEGRAM_ORDER_GROUP_ID: bad })).toThrow(
+        /TELEGRAM_ORDER_GROUP_ID/,
+      );
+    }
+  });
+
+  it('QUEUE_PREFIX bawaan ojek-desa dan tidak boleh kosong', () => {
+    expect(validateEnv(VALID_ENV).QUEUE_PREFIX).toBe('ojek-desa');
+    expect(() => validateEnv({ ...VALID_ENV, QUEUE_PREFIX: '' })).toThrow(/QUEUE_PREFIX/);
+  });
+
   it('menolak TELEGRAM_MODE yang tidak dikenal', () => {
     expect(() => validateEnv({ ...VALID_ENV, TELEGRAM_MODE: 'sse' })).toThrow(/TELEGRAM_MODE/);
   });

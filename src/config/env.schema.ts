@@ -24,6 +24,8 @@ const DEFAULT_ROUTING_BASE_URL = 'https://router.project-osrm.org';
 
 const DEFAULT_UPLOAD_DIR = 'uploads';
 const TELEGRAM_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]+$/;
+const TELEGRAM_CHAT_ID_PATTERN = /^-?\d{5,16}$/;
+const DEFAULT_QUEUE_PREFIX = 'ojek-desa';
 const TELEGRAM_SECRET_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
 
 const TRUST_PROXY_PATTERN = /^(true|false|\d+)$/;
@@ -78,6 +80,17 @@ export const envSchema = z
         .string()
         .regex(TELEGRAM_SECRET_PATTERN, { message: 'harus 16–256 karakter A–Z a–z 0–9 _ -' }),
     ),
+    // Grup tempat order diposting untuk jendela minat (id supergrup, negatif: -100…). Wajib untuk dispatch otomatis.
+    TELEGRAM_ORDER_GROUP_ID: optionalEnv(
+      z
+        .string()
+        .regex(TELEGRAM_CHAT_ID_PATTERN, {
+          message: 'harus id chat Telegram (angka, mis. -1001234567890)',
+        })
+        .transform(Number),
+    ),
+    // Awalan kunci Redis antrean; bedakan per lingkungan bila berbagi satu Redis.
+    QUEUE_PREFIX: z.string().min(1).default(DEFAULT_QUEUE_PREFIX),
     // Folder berkas unggahan (foto driver). Relatif terhadap tempat aplikasi dijalankan; di production pakai volume yang dibackup.
     UPLOAD_DIR: z.string().min(1).default(DEFAULT_UPLOAD_DIR),
     RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),
