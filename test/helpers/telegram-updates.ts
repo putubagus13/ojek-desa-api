@@ -31,8 +31,13 @@ export function commandUpdate(
   };
 }
 
-/** Update penekanan tombol inline dengan `data` tertentu. */
-export function callbackUpdate(data: string, fromId: number): object {
+/** Update penekanan tombol inline dengan `data` tertentu; `chatId` berbeda dari `fromId` berarti tombol di grup. */
+export function callbackUpdate(
+  data: string,
+  fromId: number,
+  options: { chatId?: number; chatType?: 'private' | 'supergroup' } = {},
+): object {
+  const chatId = options.chatId ?? fromId;
   return {
     update_id: nextId(),
     callback_query: {
@@ -43,7 +48,7 @@ export function callbackUpdate(data: string, fromId: number): object {
       message: {
         message_id: 7,
         date: 0,
-        chat: { id: fromId, type: 'private', first_name: 'Driver' },
+        chat: { id: chatId, type: options.chatType ?? 'private', first_name: 'Driver' },
         text: 'menu',
       },
     },
