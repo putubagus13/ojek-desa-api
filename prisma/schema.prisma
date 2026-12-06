@@ -121,12 +121,30 @@ model ZoneNeighbor {
 /// Patokan: titik yang sering dipakai (dusun, pasar, sekolah). Koordinat dalam derajat desimal (WGS84).
 /// Zona tidak bisa dihapus selama masih punya patokan (onDelete: Restrict).
 model Landmark {
-  id     String @id @default(cuid())
-  name   String
-  lat    Float
-  lng    Float
-  zoneId String
-  zone   Zone   @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  id            String             @id @default(cuid())
+  name          String
+  lat           Float
+  lng           Float
+  zoneId        String
+  zone          Zone               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  distancesFrom LandmarkDistance[] @relation("distanceFrom")
+  distancesTo   LandmarkDistance[] @relation("distanceTo")
 
   @@index([zoneId])
+}
+
+/// Jarak rute berarah (A→B bisa berbeda dari B→A karena jalan satu arah), dalam meter.
+/// `isManual = true` berarti dikoreksi OWNER dan tidak ditimpa hitung ulang (FR-MST-04).
+/// CHECK `meters >= 0` dan `fromId <> toId` ditulis manual di migrasi.
+model LandmarkDistance {
+  fromId    String
+  toId      String
+  meters    Int
+  isManual  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  from      Landmark @relation("distanceFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to        Landmark @relation("distanceTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@id([fromId, toId])
+  @@index([toId])
 }
