@@ -1,6 +1,6 @@
 {
   "name": "ojek-desa-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Backend Ojek Desa: REST API, realtime, dan bot Telegram driver",
   "private": true,
   "license": "UNLICENSED",
