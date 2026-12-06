@@ -1,0 +1,16 @@
+{
+  "_catatan": "CONTOH dengan koordinat fiktif. Salin file ini menjadi master-data.json lalu ganti dengan data desa Anda. Titik diambil dari peta: tekan lama lokasi di Google Maps (atau klik kanan di OpenStreetMap) lalu salin angka lat, lng. Pilih titik di tepi jalan yang bisa dilalui motor.",
+  "zones": [
+    { "code": "A", "name": "Dusun Kaja", "neighbors": ["B", "C"] },
+    { "code": "B", "name": "Dusun Kelod", "neighbors": ["A"] },
+    { "code": "C", "name": "Dusun Tengah", "neighbors": ["A"] }
+  ],
+  "landmarks": [
+    { "name": "Balai Desa", "lat": -8.4095, "lng": 115.1889, "zone": "A" },
+    { "name": "Pasar Desa", "lat": -8.4121, "lng": 115.1932, "zone": "A" },
+    { "name": "SD Negeri 1", "lat": -8.4188, "lng": 115.187, "zone": "B" },
+    { "name": "Puskesmas", "lat": -8.421, "lng": 115.1951, "zone": "B" },
+    { "name": "Pangkalan Ojek Utama", "lat": -8.415, "lng": 115.19, "zone": "C" },
+    { "name": "Warung Besar Ibu Ayu", "lat": -8.417, "lng": 115.1925, "zone": "C" }
+  ]
+}
