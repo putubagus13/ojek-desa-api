@@ -35,6 +35,10 @@ function parseTrustProxy(value: string): boolean | number {
   return Number(value);
 }
 
+/** Variabel opsional: `NAMA=` (kosong, seperti di berkas contoh) dianggap tidak diisi, bukan nilai yang salah. */
+const optionalEnv = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const positiveInt = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> =>
   z.coerce.number().int().min(1).default(fallback);
 
@@ -62,16 +66,18 @@ export const envSchema = z
     ROUTING_PROVIDER: z.enum(['osrm']).default('osrm'),
     ROUTING_BASE_URL: z.url({ protocol: /^https?$/ }).default(DEFAULT_ROUTING_BASE_URL),
     // Bot Telegram driver. Tanpa token, bot nonaktif (API tetap jalan; berguna untuk test dan dev tanpa bot).
-    TELEGRAM_BOT_TOKEN: z
-      .string()
-      .regex(TELEGRAM_TOKEN_PATTERN, { message: 'bukan token bot Telegram (format 123456:ABC…)' })
-      .optional(),
+    TELEGRAM_BOT_TOKEN: optionalEnv(
+      z.string().regex(TELEGRAM_TOKEN_PATTERN, {
+        message: 'bukan token bot Telegram (format 123456:ABC…)',
+      }),
+    ),
     TELEGRAM_MODE: z.enum(['polling', 'webhook']).default('polling'),
     // Dipakai di path webhook dan header `X-Telegram-Bot-Api-Secret-Token`; karakter yang diizinkan Telegram.
-    TELEGRAM_WEBHOOK_SECRET: z
-      .string()
-      .regex(TELEGRAM_SECRET_PATTERN, { message: 'harus 16–256 karakter A–Z a–z 0–9 _ -' })
-      .optional(),
+    TELEGRAM_WEBHOOK_SECRET: optionalEnv(
+      z
+        .string()
+        .regex(TELEGRAM_SECRET_PATTERN, { message: 'harus 16–256 karakter A–Z a–z 0–9 _ -' }),
+    ),
     // Folder berkas unggahan (foto driver). Relatif terhadap tempat aplikasi dijalankan; di production pakai volume yang dibackup.
     UPLOAD_DIR: z.string().min(1).default(DEFAULT_UPLOAD_DIR),
     RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),

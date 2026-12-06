@@ -112,6 +112,13 @@ describe('validateEnv (bot Telegram dan unggahan)', () => {
     expect(env.UPLOAD_DIR).toBe('uploads');
   });
 
+  it('nilai kosong (`TELEGRAM_BOT_TOKEN=`) dianggap tidak diisi: bot nonaktif, bukan galat', () => {
+    const env = validateEnv({ ...VALID_ENV, TELEGRAM_BOT_TOKEN: '', TELEGRAM_WEBHOOK_SECRET: '' });
+
+    expect(env.TELEGRAM_BOT_TOKEN).toBeUndefined();
+    expect(env.TELEGRAM_WEBHOOK_SECRET).toBeUndefined();
+  });
+
   it('mode polling cukup dengan token', () => {
     expect(validateEnv({ ...VALID_ENV, TELEGRAM_BOT_TOKEN: TOKEN }).TELEGRAM_BOT_TOKEN).toBe(TOKEN);
   });
