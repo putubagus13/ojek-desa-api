@@ -134,7 +134,20 @@ Alur menyiapkan data awal:
 3. **Atur tarif** di `PUT /api/v1/settings` (OWNER). Perubahan langsung berlaku untuk quote berikutnya, dan riwayatnya (siapa, kapan, nilai lama → baru, alasan) ada di `GET /api/v1/settings/history`.
 4. **Minta tarif**: `POST /api/v1/tariff/quote` dengan pasangan patokan, atau `distanceMeters` untuk titik bebas.
 
-Tarif dihitung oleh fungsi murni `tariff.calculator.ts` dari pengaturan `tariff.*` (nilai bawaan dari PRD 6.3, fee talangan Rp2.000, batas talangan Rp100.000). Perhatikan bahwa tarif **melonjak di batas zona** (10,0 km = Rp27.500, 10,1 km ≈ Rp38.000); itu konsekuensi rumus PRD.
+### Tarif per kilometer
+
+Tarif disimpan sebagai **tabel harga tiap kilometer** (`tariff.kmFares`): elemen pertama untuk jarak sampai 1 km, kedua untuk di atas 1 sampai 2 km, dan seterusnya (sampai 100 km). Jarak dibulatkan ke atas ke km penuh (3,001 km ditagih sebagai km ke-4). Tiap km bebas diberi harga sendiri, tanpa pola pita tertentu. Di luar ujung tabel dipakai harga km terakhir ditambah `tariff.beyondKmFare` per km tambahan.
+
+Nilai bawaan meniru rumus PRD 6.3: km 1–3 Rp10.000, km 4–10 naik Rp2.500 per km (km ke-10 = **Rp27.500**), lalu km 11 ke atas = km × Rp3.750 dibulatkan ke atas ke Rp500 (km ke-15 = Rp56.500). Jadi **lonjakan di km ke-11 (Rp27.500 → Rp41.500) ada di nilai bawaan**; OWNER dapat memperhalusnya dengan mengubah tabel:
+
+```bash
+curl -X PUT "$API/api/v1/settings" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "values": { "tariff.kmFares": [10000,10000,10000,12500,15000,17500,20000,22500,25000,27500,30000,32500] },
+  "reason": "Haluskan tarif di atas 10 km"
+}'
+```
+
+Aturan tabel: harga tidak boleh turun di km berikutnya, dan semua harga kelipatan `tariff.roundingStep` (bawaan Rp500) supaya harga yang diketik persis yang dibayar customer. Kirim seluruh tabel (menggantikan yang lama); perubahannya (tabel lama → baru, siapa, kapan, alasan) tercatat di `GET /settings/history`. `tariff.zoneLimitMeters` hanya menandai order **luar zona** (untuk dispatch) dan tidak memengaruhi harga. Fee talangan Rp2.000 dan batas Rp100.000 ada di `tariff.talanganFee` dan `tariff.talanganLimit`.
 
 ### Berkas data master untuk seed
 
