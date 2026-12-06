@@ -20,6 +20,7 @@ import {
 import { AuthModule } from './modules/auth/auth.module';
 import { LOGIN_RATE_LIMIT_KEY } from './modules/auth/login-rate-limit.decorator';
 import { HealthModule } from './modules/health/health.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -60,6 +61,7 @@ const reflector = new Reflector();
     AuthModule,
     UsersModule,
     ShiftsModule,
+    SettingsModule,
     HealthModule,
   ],
   providers: [
