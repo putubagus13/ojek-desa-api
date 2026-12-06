@@ -20,6 +20,7 @@ export class DriverBotService implements OnApplicationBootstrap {
     const privateChat = bot.chatType('private');
     privateChat.command('start', (ctx) => this.handlers.onStart(ctx));
     privateChat.command('menu', (ctx) => this.handlers.onMenu(ctx));
+    privateChat.command('order', (ctx) => this.handlers.onOrder(ctx));
     privateChat.command('bantuan', (ctx) => this.handlers.onHelp(ctx));
     bot.on('callback_query:data', (ctx) => this.handlers.onCallback(ctx));
     privateChat.on('message', (ctx) => this.handlers.onUnknownMessage(ctx));

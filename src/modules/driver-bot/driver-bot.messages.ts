@@ -106,6 +106,7 @@ export const MESSAGES = {
     'Bantuan driver',
     '',
     '/menu — status kerja: ON di zona, istirahat, OFF, pindah zona',
+    '/order — order yang sedang berjalan dan ringkasan hari ini',
     '/bantuan — pesan ini',
     '',
     'Masalah akun atau HP baru? Hubungi pengelola untuk dibuatkan link aktivasi baru.',

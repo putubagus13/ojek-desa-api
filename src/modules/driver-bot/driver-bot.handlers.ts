@@ -13,6 +13,8 @@ import {
   buildMenu,
   linkedMessage,
 } from './driver-bot.messages';
+import { DispatchCallback, parseDispatchCallback } from '../dispatch/dispatch-callback';
+import { DispatchBotHandlers } from './dispatch-bot.handlers';
 import { DriverCallback, parseCallback } from './driver-callback';
 
 const NOT_MODIFIED = 'message is not modified';
@@ -51,6 +53,7 @@ export class DriverBotHandlers {
   constructor(
     private readonly work: DriverWorkService,
     private readonly activation: DriverActivationService,
+    private readonly dispatch: DispatchBotHandlers,
   ) {}
 
   async onStart(ctx: Context): Promise<void> {
@@ -87,11 +90,34 @@ export class DriverBotHandlers {
    * sebagai menu yang diperbarui, bukan popup, supaya tetap terbaca setelah toast hilang.
    */
   async onCallback(ctx: Context): Promise<void> {
-    const parsed = parseCallback(ctx.callbackQuery?.data ?? '');
-    if (!parsed) {
-      await ctx.answerCallbackQuery({ text: MESSAGES.unknownButton, show_alert: true });
-      return;
+    const data = ctx.callbackQuery?.data ?? '';
+    const work = parseCallback(data);
+    if (work) return this.runWork(ctx, work);
+    const dispatch = parseDispatchCallback(data);
+    if (dispatch) return this.routeDispatch(ctx, dispatch);
+    await ctx.answerCallbackQuery({ text: MESSAGES.unknownButton, show_alert: true });
+  }
+
+  /** `/order`: order berjalan dan ringkasan hari ini. */
+  onOrder(ctx: Context): Promise<void> {
+    return this.dispatch.onOrder(ctx);
+  }
+
+  private routeDispatch(ctx: Context, callback: DispatchCallback): Promise<void> {
+    switch (callback.type) {
+      case 'TAKE':
+        return this.dispatch.onTake(ctx, callback.roundId);
+      case 'STATUS':
+        return this.dispatch.onStatus(ctx, callback.orderId, callback.step);
+      case 'CANCEL':
+        return this.dispatch.onCancel(ctx, callback.orderId, callback.reason);
+      case 'STAY':
+        // "Tetap di zona ini" sama dengan memindahkan ke zona itu: idempoten bila sudah di sana.
+        return this.runWork(ctx, { type: 'MOVE', zoneCode: callback.zoneCode });
     }
+  }
+
+  private async runWork(ctx: Context, parsed: DriverCallback): Promise<void> {
     await ctx.answerCallbackQuery();
 
     const driver = await this.driverOf(ctx);
