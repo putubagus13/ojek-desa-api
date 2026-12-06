@@ -108,3 +108,36 @@ export async function createLandmarks(
   }
   return created;
 }
+
+/** ADMIN yang sudah login dan memulai shift, siap membuat order. */
+export async function createAdminOnShift(
+  app: INestApplication,
+  prisma: PrismaService,
+  overrides: UserOverrides = {},
+): Promise<{ user: User; session: Session; auth: string }> {
+  const created = await createUserAndLogin(app, prisma, { role: Role.ADMIN, ...overrides });
+  await request(httpServer(app))
+    .post('/api/v1/shifts/start')
+    .set('Authorization', created.auth)
+    .expect(201);
+  return created;
+}
+
+/** Zona berisi `count` patokan, dengan jarak berarah antar semuanya (default 5.000 m ke arah mana pun). */
+export async function createRoute(
+  prisma: PrismaService,
+  count = 2,
+  meters = 5_000,
+): Promise<{ landmarks: { id: string; name: string }[]; zoneId: string }> {
+  const landmarks = await createLandmarks(prisma, count);
+  const zoneId = (
+    await prisma.landmark.findUniqueOrThrow({ where: { id: landmarks[0]?.id ?? '' } })
+  ).zoneId;
+  const data = landmarks.flatMap((from) =>
+    landmarks
+      .filter((to) => to.id !== from.id)
+      .map((to) => ({ fromId: from.id, toId: to.id, meters })),
+  );
+  await prisma.landmarkDistance.createMany({ data });
+  return { landmarks, zoneId };
+}
