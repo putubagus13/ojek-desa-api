@@ -1,7 +1,9 @@
 import './common/zod-locale';
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import type { RequestHandler } from 'express';
+import cookieParser from 'cookie-parser';
+import type { Express, RequestHandler } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { ZodValidationPipe, cleanupOpenApiDoc } from 'nestjs-zod';
@@ -13,6 +15,8 @@ import {
   SWAGGER_PATH,
 } from './common/constants/app.constants';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { Env } from './config/env.schema';
+import { REFRESH_COOKIE_NAME } from './modules/auth/auth.constants';
 
 /**
  * Swagger UI memakai skrip dan gaya inline, yang diblokir CSP bawaan helmet.
@@ -40,6 +44,9 @@ function setupSwagger(app: INestApplication): void {
     .setTitle('Ojek Desa API')
     .setDescription('Kontrak API backend Ojek Desa. Frontend men-generate tipe dari dokumen ini.')
     .setVersion(API_VERSION)
+    .addBearerAuth()
+    // Argumen ke-3 adalah nama skema yang dirujuk `@ApiCookieAuth()` di controller.
+    .addCookieAuth(REFRESH_COOKIE_NAME, undefined, REFRESH_COOKIE_NAME)
     .build();
   const document = SwaggerModule.createDocument(app, config);
 
@@ -53,8 +60,22 @@ function setupSwagger(app: INestApplication): void {
  * menguji konfigurasi yang sama persis dengan produksi.
  */
 export function configureApp(app: INestApplication): void {
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+
   app.useLogger(app.get(Logger));
+  // Di belakang reverse proxy, tanpa ini `req.ip` berisi IP proxy: rate limit per IP dan
+  // kolom `ip` di audit jadi tidak berguna. Isi TRUST_PROXY sesuai jumlah proxy di depan.
+  (app.getHttpAdapter().getInstance() as Express).set(
+    'trust proxy',
+    config.get('TRUST_PROXY', { infer: true }),
+  );
   app.use(buildSecurityHeaders());
+  app.use(cookieParser());
+  // Hanya dashboard (APP_URL) yang boleh memanggil API dari browser, dengan cookie refresh token.
+  app.enableCors({
+    origin: new URL(config.get('APP_URL', { infer: true })).origin,
+    credentials: true,
+  });
   app.setGlobalPrefix(API_PREFIX, { exclude: [HEALTH_PATH] });
   app.useGlobalPipes(new ZodValidationPipe());
   app.useGlobalFilters(new HttpExceptionFilter());

@@ -7,14 +7,16 @@ import {
 } from '@nestjs/swagger';
 import { HealthCheck, HealthCheckResult, HealthCheckService } from '@nestjs/terminus';
 import { HEALTH_PATH } from '../../common/constants/app.constants';
+import { Public } from '../../common/decorators/public.decorator';
 import { SkipEnvelope } from '../../common/decorators/skip-envelope.decorator';
 import { PrismaHealthIndicator } from './prisma.health';
 
 /**
- * Endpoint publik tanpa guard: dipanggil monitor uptime dan load balancer yang tidak
- * punya kredensial. Responsnya sengaja hanya status per dependensi, tanpa detail internal.
+ * Endpoint publik: dipanggil monitor uptime dan load balancer yang tidak punya kredensial.
+ * Responsnya sengaja hanya status per dependensi, tanpa detail internal.
  * Formatnya mengikuti Terminus, jadi tidak dibungkus `{ data }`.
  */
+@Public()
 @SkipEnvelope()
 @ApiTags('health')
 @Controller(HEALTH_PATH)
