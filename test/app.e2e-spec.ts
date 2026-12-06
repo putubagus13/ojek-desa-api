@@ -1,62 +1,34 @@
-import { Body, Controller, INestApplication, Post } from '@nestjs/common';
-import { Test, TestingModuleBuilder } from '@nestjs/testing';
-import { createZodDto } from 'nestjs-zod';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import type { App } from 'supertest/types';
-import { z } from 'zod';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/app.setup';
 import { PrismaService } from '../src/prisma/prisma.service';
-
-class ProbeDto extends createZodDto(z.object({ name: z.string().min(3) })) {}
-
-/** Endpoint khusus test untuk membuktikan ZodValidationPipe global terpasang. */
-@Controller('probe')
-class ProbeController {
-  @Post()
-  create(@Body() body: ProbeDto): { name: string } {
-    return { name: body.name };
-  }
-}
-
-/** `getHttpServer()` bertipe `any`; dibungkus agar tidak menyebar ke seluruh test. */
-function httpServer(app: INestApplication): App {
-  return app.getHttpServer() as App;
-}
+import { createTestApp, httpServer } from './helpers/create-test-app';
 
 interface ErrorBody {
   error: { code: string; message: string; details?: unknown };
-}
-
-async function createApp(
-  customize: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
-): Promise<INestApplication> {
-  const builder = Test.createTestingModule({
-    imports: [AppModule],
-    controllers: [ProbeController],
-  });
-  const moduleRef = await customize(builder).compile();
-  const app = moduleRef.createNestApplication();
-  configureApp(app);
-  await app.init();
-  return app;
 }
 
 describe('API (e2e) dengan database nyata', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
-    app = await createApp();
+    app = await createTestApp();
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  it('GET /health → 200 dan database up', async () => {
+  it('GET /health → 200 dan database up, tanpa dibungkus envelope', async () => {
     const res = await request(httpServer(app)).get('/health').expect(200);
 
     expect(res.body).toMatchObject({ status: 'ok', info: { database: { status: 'up' } } });
+    expect(res.body).not.toHaveProperty('data');
+  });
+
+  it('respons sukses dibungkus { data }', async () => {
+    const res = await request(httpServer(app)).get('/api/v1/probe').expect(200);
+
+    expect(res.body).toEqual({ data: [] });
   });
 
   it('rute tak dikenal → 404 dengan format error seragam berbahasa Indonesia', async () => {
@@ -130,7 +102,9 @@ describe('API (e2e) saat database mati', () => {
         .fn()
         .mockRejectedValue(new Error("Can't reach database server at `db.internal:5432`")),
     };
-    app = await createApp((builder) => builder.overrideProvider(PrismaService).useValue(dbDown));
+    app = await createTestApp((builder) =>
+      builder.overrideProvider(PrismaService).useValue(dbDown),
+    );
   });
 
   afterAll(async () => {
