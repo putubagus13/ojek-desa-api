@@ -36,7 +36,11 @@ export function applyWorkAction(current: WorkState, action: WorkAction, now: Dat
       });
     case 'MOVE_ZONE':
       if (current.workStatus !== 'READY') return refuse('NOT_READY');
-      return accept({ ...current, zoneId: action.zoneId });
+      return accept({
+        workStatus: current.workStatus,
+        zoneId: action.zoneId,
+        readySince: current.readySince,
+      });
     case 'TAKE_BREAK':
       if (current.workStatus === 'OFF' || current.workStatus === 'UNRESPONSIVE') {
         return refuse('NOT_READY');

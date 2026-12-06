@@ -91,11 +91,17 @@ export class TelegramService implements OnModuleDestroy {
     return username;
   }
 
-  /** Memproses satu update dari webhook. Galat handler sudah ditangkap `bot.catch`. */
+  /** Memproses satu update dari webhook. Galat handler dicatat, tidak dilempar ke Telegram. */
   async handleUpdate(update: Update): Promise<void> {
     const bot = this.requireBot();
     await this.ensureInit(bot);
-    await bot.handleUpdate(update);
+    try {
+      await bot.handleUpdate(update);
+    } catch (error) {
+      // Dijawab 200 walau handler gagal: Telegram mengirim ulang update yang tidak dijawab 200, sehingga
+      // satu update bermasalah akan terus berulang dan menahan antrean. Driver cukup menekan tombol lagi.
+      this.logger.error(`Handler bot gagal: ${this.describe(error)}`);
+    }
   }
 
   /** Perbandingan waktu-konstan; path dan header harus sama-sama cocok dengan `TELEGRAM_WEBHOOK_SECRET`. */

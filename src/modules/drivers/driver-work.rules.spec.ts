@@ -98,6 +98,31 @@ describe('applyWorkAction', () => {
   });
 });
 
+describe('applyWorkAction: hasil hanya berisi kolom status kerja', () => {
+  it.each([
+    { type: 'GO_ON', zoneId: 'z2' },
+    { type: 'MOVE_ZONE', zoneId: 'z2' },
+    { type: 'TAKE_BREAK' },
+    { type: 'GO_OFF' },
+  ] as const)('$type tidak ikut membawa kolom lain dari baris driver', (action) => {
+    const fullRow = {
+      ...state('READY', 'z1', EARLIER),
+      id: 'd1',
+      name: 'Made',
+      telegramUserId: 1n,
+      zone: { id: 'z1' },
+    };
+
+    const result = applyWorkAction(fullRow, action, NOW);
+
+    expect(result.ok && Object.keys(result.next).sort()).toEqual([
+      'readySince',
+      'workStatus',
+      'zoneId',
+    ]);
+  });
+});
+
 describe('waitingMinutes', () => {
   it('menghitung menit sejak READY, dibulatkan ke bawah', () => {
     expect(waitingMinutes({ workStatus: 'READY', readySince: EARLIER }, NOW)).toBe(60);

@@ -17,6 +17,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
@@ -24,6 +25,8 @@ import { Audit } from '../../common/decorators/audit.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Paginated } from '../../common/dto/pagination';
 import {
+  ActivationLink,
+  ActivationLinkResponseDto,
   CreateDriverBodyDto,
   DriverItem,
   DriverListResponseDto,
@@ -34,6 +37,7 @@ import {
   UpdateDriverBodyDto,
 } from './dto/drivers.dto';
 import { DriverLiveService } from './driver-live.service';
+import { DriverActivationService } from './driver-activation.service';
 import { DriversService } from './drivers.service';
 
 /** Driver (FR-DRV-*): OWNER menulis; OWNER dan ADMIN membaca; panel `live` dibuka semua peran dashboard. */
@@ -44,6 +48,7 @@ export class DriversController {
   constructor(
     private readonly drivers: DriversService,
     private readonly live: DriverLiveService,
+    private readonly activation: DriverActivationService,
   ) {}
 
   @Get('live')
@@ -103,6 +108,27 @@ export class DriversController {
   @ApiConflictResponse({ description: 'Nomor sudah dipakai driver lain (`DRIVER_PHONE_TAKEN`)' })
   update(@Param('id') id: string, @Body() body: UpdateDriverBodyDto): Promise<DriverItem> {
     return this.drivers.update(id, body);
+  }
+
+  @Post(':id/activation-link')
+  @Roles(Role.OWNER)
+  @Audit('driver.activation-link', 'Driver')
+  @ApiOperation({
+    summary: 'Buat link aktivasi (dan QR)',
+    description:
+      'Mengembalikan `link` (`https://t.me/<bot>?start=<kode>`) dan `qrCode` (PNG base64 sebagai data URL). Link sekali pakai, ' +
+      'berlaku 24 jam, dan **hanya tampil di respons ini**. Memanggil lagi mematikan link sebelumnya; bila driver sudah ' +
+      'menaut Telegram, tautannya dilepas saat itu juga dan driver kembali PENDING_ACTIVATION (HP baru atau hilang).',
+  })
+  @ApiCreatedResponse({ type: ActivationLinkResponseDto })
+  @ApiNotFoundResponse({ description: 'Driver tidak ada (`DRIVER_NOT_FOUND`)' })
+  @ApiConflictResponse({ description: 'Driver sedang mengantar order (`DRIVER_BUSY`)' })
+  @ApiServiceUnavailableResponse({
+    description:
+      'Bot belum dikonfigurasi (`BOT_NOT_CONFIGURED`) atau tidak terjangkau (`BOT_UNAVAILABLE`)',
+  })
+  activationLink(@Param('id') id: string): Promise<ActivationLink> {
+    return this.activation.createLink(id);
   }
 
   @Post(':id/activate')
