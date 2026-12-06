@@ -4,6 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
+import { defaultKmFares } from '../src/modules/tariff/tariff.calculator';
 import { createUserAndLogin } from './helpers/factories';
 
 interface QuoteBody {
@@ -11,7 +12,7 @@ interface QuoteBody {
     fare: number;
     isOutOfZone: boolean;
     distanceMeters: number;
-    breakdown: { band: string; billableKm: number | null; rawFare: number };
+    breakdown: { billableKm: number; source: string; rawFare: number };
     talangan: { fee: number; limit: number } | null;
   };
 }
@@ -56,13 +57,10 @@ describe('POST /tariff/quote (e2e)', () => {
     const res = await quote(auth, { service: 'ANTAR', distanceMeters: 8_000 }).expect(200);
 
     expect((res.body as QuoteBody).data.breakdown).toEqual({
-      band: 'STANDARD',
-      billableKm: 5,
+      billableKm: 8,
+      source: 'TABLE',
       rawFare: 22_500,
       roundingStep: 500,
-      minFare: 10_000,
-      perKmFare: 2_500,
-      outOfZoneFactorPercent: 150,
     });
   });
 
@@ -96,14 +94,17 @@ describe('POST /tariff/quote (e2e)', () => {
   });
 
   describe('mengikuti pengaturan terkini', () => {
-    it('mengubah tarif minimum langsung berlaku untuk quote berikutnya', async () => {
+    it('mengubah harga tiga km pertama langsung berlaku untuk quote berikutnya', async () => {
       const { auth } = await owner();
       const before = await quote(auth, { service: 'OJEK', distanceMeters: 2_000 }).expect(200);
 
       await api()
         .put('/api/v1/settings')
         .set('Authorization', auth)
-        .send({ values: { 'tariff.minFare': 12_000 }, reason: 'uji tarif minimum' })
+        .send({
+          values: { 'tariff.kmFares': defaultKmFares().map((fare, i) => (i < 3 ? 12_000 : fare)) },
+          reason: 'uji tarif minimum',
+        })
         .expect(200);
       const after = await quote(auth, { service: 'OJEK', distanceMeters: 2_000 }).expect(200);
 
@@ -111,18 +112,18 @@ describe('POST /tariff/quote (e2e)', () => {
       expect((after.body as QuoteBody).data.fare).toBe(12_000);
     });
 
-    it('mengubah batas zona dan faktor luar zona mengubah klasifikasi dan tarif', async () => {
+    it('mengubah batas zona hanya mengubah penanda luar zona, bukan tarif', async () => {
       const { auth } = await owner();
       await api()
         .put('/api/v1/settings')
         .set('Authorization', auth)
-        .send({ values: { 'tariff.zoneLimitMeters': 6_000, 'tariff.outOfZoneFactorPercent': 200 } })
+        .send({ values: { 'tariff.zoneLimitMeters': 6_000 } })
         .expect(200);
 
       const res = await quote(auth, { service: 'OJEK', distanceMeters: 8_000 }).expect(200);
 
-      // 8 km × 2.500 × 2,0 = 40.000, dan sekarang tergolong luar zona
-      expect((res.body as QuoteBody).data).toMatchObject({ fare: 40_000, isOutOfZone: true });
+      // tarif km ke-8 tetap Rp22.500, tetapi sekarang tergolong luar zona
+      expect((res.body as QuoteBody).data).toMatchObject({ fare: 22_500, isOutOfZone: true });
     });
 
     it('fee dan batas talangan yang diubah ikut tampil di quote TITIP', async () => {

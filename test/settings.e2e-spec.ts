@@ -54,9 +54,12 @@ describe('Settings (e2e)', () => {
           unit: 'rupiah',
         });
         expect(rowOf(res, 'tariff.talanganLimit')?.value).toBe(100_000);
-        expect(rowOf(res, 'tariff.minFare')?.value).toBe(10_000);
+        const table = rowOf(res, 'tariff.kmFares');
+        expect(table).toMatchObject({ isDefault: true, unit: 'rupiah per km' });
+        expect(table?.value).toHaveLength(50);
+        expect((table?.value as number[])[9]).toBe(27_500);
         expect(rowOf(res, 'app.timezone')?.value).toBe('Asia/Jakarta');
-        expect((res.body as { data: unknown[] }).data.length).toBeGreaterThanOrEqual(20);
+        expect((res.body as { data: unknown[] }).data).toHaveLength(18);
       },
     );
 
@@ -92,12 +95,12 @@ describe('Settings (e2e)', () => {
     it('hanya key yang benar-benar berubah yang ditulis ke database', async () => {
       const { auth } = await owner();
 
-      await put(auth, { values: { 'tariff.minFare': 10_000, 'tariff.perKmFare': 3_000 } }).expect(
-        200,
-      );
+      await put(auth, {
+        values: { 'tariff.beyondKmFare': 4_000, 'tariff.zoneLimitMeters': 12_000 },
+      }).expect(200);
 
       const stored = await prisma.appSetting.findMany();
-      expect(stored.map((row) => row.key)).toEqual(['tariff.perKmFare']);
+      expect(stored.map((row) => row.key)).toEqual(['tariff.zoneLimitMeters']);
     });
 
     it('mengubah beberapa key sekaligus dalam satu permintaan', async () => {
@@ -119,7 +122,7 @@ describe('Settings (e2e)', () => {
       async (role) => {
         const { auth } = await createUserAndLogin(app, prisma, { role });
 
-        await put(auth, { values: { 'tariff.minFare': 1 } }).expect(403);
+        await put(auth, { values: { 'tariff.beyondKmFare': 1 } }).expect(403);
 
         expect(await prisma.appSetting.count()).toBe(0);
       },
@@ -130,14 +133,17 @@ describe('Settings (e2e)', () => {
       ['dispatch.mode (milik S6)', { values: { 'dispatch.mode': 'MANUAL' } }],
       ['values kosong', { values: {} }],
       ['tanpa values', {}],
-      ['nilai negatif', { values: { 'tariff.minFare': -1 } }],
-      ['nilai pecahan', { values: { 'tariff.minFare': 10.5 } }],
-      ['nilai bertipe salah', { values: { 'tariff.minFare': '10000' } }],
-      ['faktor luar zona < 100%', { values: { 'tariff.outOfZoneFactorPercent': 90 } }],
+      ['nilai negatif', { values: { 'tariff.beyondKmFare': -1 } }],
+      ['nilai pecahan', { values: { 'tariff.beyondKmFare': 10.5 } }],
+      ['nilai bertipe salah', { values: { 'tariff.beyondKmFare': '4000' } }],
+      ['tabel tarif kosong', { values: { 'tariff.kmFares': [] } }],
+      ['tabel tarif bukan array', { values: { 'tariff.kmFares': 10_000 } }],
+      ['harga negatif di tabel', { values: { 'tariff.kmFares': [10_000, -500] } }],
+      ['key tarif lama (pita tetap)', { values: { 'tariff.minFare': 10_000 } }],
       ['pembulatan 0', { values: { 'tariff.roundingStep': 0 } }],
       ['jam tidak valid', { values: { 'service.openAt': '5:30' } }],
       ['zona waktu tidak dikenal', { values: { 'app.timezone': 'Mars/Olympus' } }],
-      ['alasan terlalu pendek', { values: { 'tariff.minFare': 11_000 }, reason: 'ok' }],
+      ['alasan terlalu pendek', { values: { 'tariff.beyondKmFare': 4_500 }, reason: 'ok' }],
     ])('menolak %s → 400 VALIDATION_ERROR dan tidak menulis apa pun', async (_label, body) => {
       const { auth } = await owner();
 
@@ -149,11 +155,20 @@ describe('Settings (e2e)', () => {
 
     it.each([
       [
-        'batas zona di bawah jarak dasar',
-        { 'tariff.zoneLimitMeters': 2_000 },
-        'tariff.zoneLimitMeters',
+        'tabel tarif yang harganya turun di km berikutnya',
+        { 'tariff.kmFares': [12_000, 10_000] },
+        'tariff.kmFares',
       ],
-      ['jarak dasar di atas batas zona', { 'tariff.baseMeters': 12_000 }, 'tariff.zoneLimitMeters'],
+      [
+        'harga tabel bukan kelipatan roundingStep',
+        { 'tariff.kmFares': [10_000, 12_300] },
+        'tariff.kmFares',
+      ],
+      [
+        'roundingStep dinaikkan hingga tabel bawaan tidak lagi kelipatannya',
+        { 'tariff.roundingStep': 1_000 },
+        'tariff.kmFares',
+      ],
       [
         'penetapan cepat lebih lama dari jendela minat',
         { 'dispatch.fastAssignSec': 60 },
@@ -177,7 +192,7 @@ describe('Settings (e2e)', () => {
       const { auth } = await owner();
 
       await put(auth, {
-        values: { 'tariff.minFare': 12_000, 'tariff.zoneLimitMeters': 1_000 },
+        values: { 'tariff.beyondKmFare': 5_000, 'tariff.kmFares': [12_000, 10_000] },
       }).expect(400);
 
       expect(await prisma.appSetting.count()).toBe(0);
@@ -185,11 +200,11 @@ describe('Settings (e2e)', () => {
 
     it('nilai tersimpan yang rusak (diedit manual di DB) jatuh ke bawaan, bukan membuat error', async () => {
       const { auth } = await owner();
-      await prisma.appSetting.create({ data: { key: 'tariff.minFare', value: 'rusak' } });
+      await prisma.appSetting.create({ data: { key: 'tariff.beyondKmFare', value: 'rusak' } });
 
       const res = await api().get('/api/v1/settings').set('Authorization', auth).expect(200);
 
-      expect(rowOf(res, 'tariff.minFare')?.value).toBe(10_000);
+      expect(rowOf(res, 'tariff.beyondKmFare')?.value).toBe(4_000);
     });
   });
 
@@ -230,7 +245,7 @@ describe('Settings (e2e)', () => {
     it('permintaan yang tidak mengubah apa pun tercatat dengan daftar perubahan kosong', async () => {
       const { auth } = await owner();
 
-      await put(auth, { values: { 'tariff.minFare': 10_000 } }).expect(200);
+      await put(auth, { values: { 'tariff.beyondKmFare': 4_000 } }).expect(200);
 
       const res = await api()
         .get('/api/v1/settings/history')
@@ -241,7 +256,7 @@ describe('Settings (e2e)', () => {
 
     it('perubahan yang ditolak (400) tidak masuk riwayat', async () => {
       const { auth } = await owner();
-      await put(auth, { values: { 'tariff.zoneLimitMeters': 1_000 } }).expect(400);
+      await put(auth, { values: { 'tariff.kmFares': [12_000, 10_000] } }).expect(400);
 
       const res = await api()
         .get('/api/v1/settings/history')
