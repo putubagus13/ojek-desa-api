@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { loadLocalEnv, toTestDatabaseUrl } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
+// Bot aktif dalam mode webhook (tanpa polling); semua panggilan API-nya dicegat FakeTelegram.
+process.env.TELEGRAM_BOT_TOKEN = '123456789:TEST_TOKEN_NOT_REAL';
+process.env.TELEGRAM_MODE = 'webhook';
+process.env.TELEGRAM_WEBHOOK_SECRET = 'rahasia-webhook-uji-0123456789';
 // Berkas unggahan test tidak boleh bercampur dengan folder uploads asli.
 process.env.UPLOAD_DIR = join(tmpdir(), 'ojek-desa-test-uploads');
 // Batas laju dilonggarkan agar ratusan request test tidak terkena throttler; test throttler

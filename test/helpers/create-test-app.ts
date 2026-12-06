@@ -4,6 +4,8 @@ import type { NextFunction, Request, Response } from 'express';
 import type { App } from 'supertest/types';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
+import { TELEGRAM_BOT_OPTIONS } from '../../src/modules/telegram/telegram.constants';
+import { FakeTelegram, registerFakeTelegram } from './fake-telegram';
 import { ProbeController, RoleProbeController } from './probe.controller';
 
 export const FAKE_USER_HEADER = 'x-test-user-id';
@@ -20,8 +22,12 @@ export async function createTestApp(
     imports: [AppModule],
     controllers: [ProbeController, RoleProbeController],
   });
+  // Test tidak pernah boleh menyentuh jaringan Telegram: semua panggilan API dicegat dan dicatat.
+  const fakeTelegram = new FakeTelegram();
+  builder.overrideProvider(TELEGRAM_BOT_OPTIONS).useValue(fakeTelegram.options);
   const moduleRef = await customize(builder).compile();
   const app = moduleRef.createNestApplication();
+  registerFakeTelegram(app, fakeTelegram);
   configureApp(app);
   app.use((req: Request & { user?: { id: string } }, _res: Response, next: NextFunction) => {
     const id = req.headers[FAKE_USER_HEADER];
