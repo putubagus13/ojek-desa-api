@@ -17,6 +17,7 @@ import {
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { Env } from './config/env.schema';
 import { REFRESH_COOKIE_NAME } from './modules/auth/auth.constants';
+import { RealtimeIoAdapter } from './modules/realtime/realtime-io.adapter';
 
 /**
  * Swagger UI memakai skrip dan gaya inline, yang diblokir CSP bawaan helmet.
@@ -72,10 +73,9 @@ export function configureApp(app: INestApplication): void {
   app.use(buildSecurityHeaders());
   app.use(cookieParser());
   // Hanya dashboard (APP_URL) yang boleh memanggil API dari browser, dengan cookie refresh token.
-  app.enableCors({
-    origin: new URL(config.get('APP_URL', { infer: true })).origin,
-    credentials: true,
-  });
+  const dashboardOrigin = new URL(config.get('APP_URL', { infer: true })).origin;
+  app.enableCors({ origin: dashboardOrigin, credentials: true });
+  app.useWebSocketAdapter(new RealtimeIoAdapter(app, dashboardOrigin));
   app.setGlobalPrefix(API_PREFIX, { exclude: [HEALTH_PATH] });
   app.useGlobalPipes(new ZodValidationPipe());
   app.useGlobalFilters(new HttpExceptionFilter());

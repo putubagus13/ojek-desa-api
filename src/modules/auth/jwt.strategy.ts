@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { Env } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
+import { loadActiveUser } from './active-user';
 
 /**
  * Memvalidasi access token lalu memuat user dari database di setiap request. Satu query
@@ -30,21 +31,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const userId = (payload as { sub?: unknown } | null)?.sub;
     if (typeof userId !== 'string') throw new UnauthorizedException();
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        role: true,
-        canManualDispatch: true,
-        isActive: true,
-      },
-    });
-    if (!user?.isActive) throw new UnauthorizedException();
-
-    const { isActive, ...authenticated } = user;
-    void isActive;
-    return authenticated;
+    const user = await loadActiveUser(this.prisma, userId);
+    if (!user) throw new UnauthorizedException();
+    return user;
   }
 }
