@@ -13,6 +13,7 @@ import type { Request, Response } from 'express';
 import { SkipAudit } from '../../common/decorators/audit.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { EmptyResponseDto } from '../../common/dto/empty-response.dto';
 import { AnyRole } from '../../common/decorators/roles.decorator';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { Env } from '../../config/env.schema';
@@ -21,7 +22,6 @@ import { invalidRefreshToken } from './auth.errors';
 import { AuthService } from './auth.service';
 import {
   AccessTokenResult,
-  EmptyResponseDto,
   LoginBodyDto,
   LoginResponseDto,
   LoginResult,

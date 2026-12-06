@@ -41,7 +41,6 @@ export class LoginBodyDto extends createZodDto(loginBodySchema) {}
 export class LoginResponseDto extends createZodDto(envelope(loginResultSchema)) {}
 export class RefreshResponseDto extends createZodDto(envelope(accessTokenSchema)) {}
 export class MeResponseDto extends createZodDto(envelope(meSchema)) {}
-export class EmptyResponseDto extends createZodDto(envelope(z.null())) {}
 
 export type UserProfile = z.infer<typeof userProfileSchema>;
 export type AccessTokenResult = z.infer<typeof accessTokenSchema>;
