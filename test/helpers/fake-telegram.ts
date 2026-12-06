@@ -33,7 +33,12 @@ export const FAKE_BOT_INFO: BotInfo = {
  */
 export class FakeTelegram {
   readonly calls: RecordedCall[] = [];
-  private failures: { method: string | null; remaining: number; errorCode: number }[] = [];
+  private failures: {
+    method: string | null;
+    remaining: number;
+    errorCode: number;
+    description: string;
+  }[] = [];
 
   readonly options: TelegramBotOptions = {
     botInfo: FAKE_BOT_INFO,
@@ -47,7 +52,7 @@ export class FakeTelegram {
         return Promise.resolve({
           ok: false,
           error_code: failure.errorCode,
-          description: 'fake failure',
+          description: failure.description,
         });
       }
       return Promise.resolve({ ok: true, result: resultOf(method) });
@@ -55,8 +60,13 @@ export class FakeTelegram {
   };
 
   /** Membuat `count` panggilan berikutnya (semua method, atau hanya `method`) gagal dengan `errorCode`. */
-  failNext(count: number, errorCode = 500, method: string | null = null): void {
-    this.failures.push({ method, remaining: count, errorCode });
+  failNext(
+    count: number,
+    errorCode = 500,
+    method: string | null = null,
+    description = 'fake failure',
+  ): void {
+    this.failures.push({ method, remaining: count, errorCode, description });
   }
 
   reset(): void {

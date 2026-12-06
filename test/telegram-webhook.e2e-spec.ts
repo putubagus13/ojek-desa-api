@@ -69,6 +69,14 @@ describe('Webhook dan kesehatan bot Telegram (e2e)', () => {
         .expect(404);
     });
 
+    it('galat di handler (mis. Telegram menolak balasan) tetap dijawab 200 agar update tidak dikirim ulang terus', async () => {
+      fake.failNext(1, 500, 'sendMessage');
+
+      await hook(SECRET, SECRET, messageUpdate('/bantuan')).expect(200);
+
+      expect(fake.callsTo('sendMessage')).toHaveLength(1);
+    });
+
     it('update dari pengguna tak dikenal tetap dijawab 200 (agar Telegram tidak mengulang)', async () => {
       await hook(SECRET, SECRET, messageUpdate('halo')).expect(200);
     });
