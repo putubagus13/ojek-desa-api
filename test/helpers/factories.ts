@@ -69,3 +69,14 @@ export async function loginAs(
 
 export const bearer = (session: Pick<Session, 'accessToken'>): string =>
   `Bearer ${session.accessToken}`;
+
+/** Membuat user lalu login; mengembalikan user, sesi, dan header Authorization siap pakai. */
+export async function createUserAndLogin(
+  app: INestApplication,
+  prisma: PrismaService,
+  overrides: UserOverrides = {},
+): Promise<{ user: User; session: Session; auth: string }> {
+  const user = await createUser(prisma, overrides);
+  const session = await loginAs(app, user.username, overrides.password);
+  return { user, session, auth: bearer(session) };
+}
