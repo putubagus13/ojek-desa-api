@@ -9,7 +9,7 @@ import {
   ListLandmarksQuery,
   UpdateLandmarkBody,
 } from './dto/landmarks.dto';
-import { compareNames, isNullIsland, roundCoordinate } from './landmarks.rules';
+import { compareNames, coordinatesChanged, isNullIsland, roundCoordinate } from './landmarks.rules';
 
 const WITH_ZONE = { zone: { select: { code: true } } } satisfies Prisma.LandmarkInclude;
 type LandmarkRow = Prisma.LandmarkGetPayload<{ include: typeof WITH_ZONE }>;
@@ -88,6 +88,12 @@ export class LandmarksService {
       if (patch.zoneId !== undefined) await this.assertZoneExists(tx, patch.zoneId);
 
       this.auditContext.setBefore(toItem(before));
+      if (coordinatesChanged(before, { lat, lng })) {
+        // Jarak hasil hitung otomatis miliknya kini basi; manual tetap (FR-MST-04). Hitung ulang untuk mengisinya.
+        await tx.landmarkDistance.deleteMany({
+          where: { isManual: false, OR: [{ fromId: id }, { toId: id }] },
+        });
+      }
       const updated = await tx.landmark.update({
         where: { id },
         data: { name: patch.name, lat, lng, zoneId: patch.zoneId },
