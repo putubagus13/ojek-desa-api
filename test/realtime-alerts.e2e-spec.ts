@@ -5,7 +5,7 @@ import { OrderAlertScanner } from '../src/modules/orders/order-alert.scanner';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { useE2eApp } from './helpers/e2e-app';
-import { createUserAndLogin } from './helpers/factories';
+import { createUserAndLogin, setOrderStatus } from './helpers/factories';
 import {
   OrderBody,
   OrderFixture,
@@ -63,10 +63,7 @@ describe('Alert order (e2e)', () => {
   }
 
   const moveTo = (id: string, status: OrderStatus, minutesAgo: number): Promise<unknown> =>
-    prisma.order.update({
-      where: { id },
-      data: { status, statusChangedAt: new Date(Date.now() - minutesAgo * MINUTE_MS) },
-    });
+    setOrderStatus(prisma, id, status, new Date(Date.now() - minutesAgo * MINUTE_MS));
 
   it('ASSIGNED melewati batas → alert.raised sekali, walau dipindai berulang', async () => {
     const { fx, listener, order } = await setup();

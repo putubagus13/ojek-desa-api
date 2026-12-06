@@ -4,6 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
+import { setOrderStatus } from './helpers/factories';
 import { OrderFixture, createOrderViaApi, setupOrderFixture } from './helpers/order-fixtures';
 
 /**
@@ -35,7 +36,7 @@ describe('Order: perubahan serentak (e2e)', () => {
         createdBy: { select: { id: true, name: true } },
       },
     });
-    await prisma.order.update({ where: { id: order.id }, data: { status: actual } });
+    await setOrderStatus(prisma, order.id, actual);
     jest.spyOn(prisma.order, 'findUnique').mockResolvedValueOnce(stale);
     return order.id;
   }

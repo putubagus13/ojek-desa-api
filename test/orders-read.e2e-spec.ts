@@ -4,7 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
-import { createUserAndLogin } from './helpers/factories';
+import { createUserAndLogin, setOrderStatus } from './helpers/factories';
 import {
   OrderBody,
   OrderFixture,
@@ -41,7 +41,7 @@ describe('Order: baca, riwayat, dan teks siap salin (e2e)', () => {
   const get = (auth: string, path: string): request.Test =>
     api().get(path).set('Authorization', auth);
   const setStatus = (id: string, status: OrderStatus): Promise<unknown> =>
-    prisma.order.update({ where: { id }, data: { status } });
+    setOrderStatus(prisma, id, status);
 
   describe('GET /orders', () => {
     async function seed(fx: OrderFixture): Promise<string[]> {

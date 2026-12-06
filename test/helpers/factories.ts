@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Driver, DriverAccountStatus, DriverWorkStatus, Prisma, Role, User } from '@prisma/client';
+import {
+  Driver,
+  DriverAccountStatus,
+  DriverWorkStatus,
+  OrderStatus,
+  Prisma,
+  Role,
+  User,
+} from '@prisma/client';
 import request from 'supertest';
 import { hashPassword } from '../../src/modules/auth/password-hash';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -174,5 +182,31 @@ export async function createZone(
     create: { code, name: `Zona ${code}` },
     update: {},
     select: { id: true, code: true },
+  });
+}
+
+const ACTIVE_ORDER_STATUSES: readonly OrderStatus[] = ['ASSIGNED', 'HEADING_PICKUP', 'ON_TRIP'];
+
+/**
+ * Memaksa status order langsung di database (melewati aturan aplikasi) untuk menyiapkan keadaan uji.
+ * Status aktif wajib punya driver (CHECK di database), jadi driver BUSY dipasang bila belum ada.
+ */
+export async function setOrderStatus(
+  prisma: PrismaService,
+  orderId: string,
+  status: OrderStatus,
+  statusChangedAt?: Date,
+): Promise<void> {
+  const current = await prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { driverId: true },
+  });
+  let driverId = current.driverId;
+  if (!driverId && ACTIVE_ORDER_STATUSES.includes(status)) {
+    driverId = (await createDriver(prisma, { accountStatus: 'ACTIVE', workStatus: 'BUSY' })).id;
+  }
+  await prisma.order.update({
+    where: { id: orderId },
+    data: { status, driverId, statusChangedAt },
   });
 }

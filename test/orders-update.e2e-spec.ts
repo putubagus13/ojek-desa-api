@@ -4,7 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
-import { createUserAndLogin } from './helpers/factories';
+import { createUserAndLogin, setOrderStatus } from './helpers/factories';
 import {
   OrderBody,
   OrderFixture,
@@ -28,7 +28,7 @@ describe('PATCH /orders/:id (e2e)', () => {
   const post = (auth: string, path: string): request.Test =>
     request(httpServer(app)).post(path).set('Authorization', auth);
   const setStatus = (id: string, status: OrderStatus): Promise<unknown> =>
-    prisma.order.update({ where: { id }, data: { status } });
+    setOrderStatus(prisma, id, status);
   const row = (id: string): ReturnType<typeof prisma.order.findUniqueOrThrow> =>
     prisma.order.findUniqueOrThrow({ where: { id } });
   const lastEvent = async (

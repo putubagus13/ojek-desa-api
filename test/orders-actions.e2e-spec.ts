@@ -4,7 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
-import { createAdminOnShift, createUserAndLogin } from './helpers/factories';
+import { createAdminOnShift, createUserAndLogin, setOrderStatus } from './helpers/factories';
 import {
   OrderBody,
   OrderFixture,
@@ -23,7 +23,7 @@ describe('Order: konfirmasi, transfer diterima, dan pembatalan (e2e)', () => {
   const post = (auth: string, path: string, body?: object): request.Test =>
     request(httpServer(app)).post(path).set('Authorization', auth).send(body);
   const setStatus = (id: string, status: OrderStatus): Promise<unknown> =>
-    prisma.order.update({ where: { id }, data: { status } });
+    setOrderStatus(prisma, id, status);
   const eventsOf = (
     orderId: string,
   ): Promise<
