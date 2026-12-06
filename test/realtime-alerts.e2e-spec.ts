@@ -162,6 +162,7 @@ describe('Alert order (e2e)', () => {
       'order.updated',
       'order.status_changed',
       'alert.cleared',
+      'driver.status_changed',
     ]);
   });
 

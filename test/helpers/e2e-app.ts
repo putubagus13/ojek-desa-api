@@ -1,5 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { DISPATCH_QUEUE } from '../../src/modules/queue/queue.constants';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { createTestApp, httpServer } from './create-test-app';
 import { resetDatabase } from './reset-database';
@@ -11,6 +14,19 @@ export interface E2eContext {
 
 export interface ErrorBody {
   error: { code: string; message: string; details?: { retryAfterSeconds?: number } };
+}
+
+const QUEUE_CLEAR_TIMEOUT_MS = 5_000;
+
+/** Mengosongkan antrean dispatch; dibatasi waktu agar job yang sedang diproses tidak membuat hook menggantung. */
+async function clearQueue(app: INestApplication): Promise<void> {
+  const queue = app.get<Queue>(getQueueToken(DISPATCH_QUEUE));
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, QUEUE_CLEAR_TIMEOUT_MS);
+  });
+  await Promise.race([queue.obliterate({ force: true }).catch(() => undefined), timeout]);
+  clearTimeout(timer);
 }
 
 export const rawTokenOf = (cookie: string): string => cookie.replace('refresh_token=', '');
@@ -30,9 +46,12 @@ export function useE2eApp(onReady: (context: E2eContext) => void): void {
 
   beforeEach(async () => {
     await resetDatabase(context.prisma);
+    await clearQueue(context.app);
   });
 
   afterAll(async () => {
+    // Antrean dikosongkan sebelum aplikasi ditutup supaya job tertunda tidak menyala di suite berikutnya.
+    await clearQueue(context.app);
     await context.app.close();
   });
 }
