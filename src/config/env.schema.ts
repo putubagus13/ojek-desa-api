@@ -16,6 +16,12 @@ const DEFAULT_RATE_LIMIT_PER_MINUTE = 120;
 /** Login lebih ketat karena target brute force; batas gagal per username+IP diatur terpisah. */
 const DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE = 20;
 
+/**
+ * Server OSRM publik hanya untuk demo (batas pemakaian wajar, tanpa jaminan). Untuk produksi
+ * pasang OSRM sendiri; lihat runbook.
+ */
+const DEFAULT_ROUTING_BASE_URL = 'https://router.project-osrm.org';
+
 const TRUST_PROXY_PATTERN = /^(true|false|\d+)$/;
 
 /** `true`/`false`, atau jumlah proxy tepercaya di depan aplikasi (mis. `1` untuk satu reverse proxy). */
@@ -48,6 +54,9 @@ export const envSchema = z
         message: 'harus "true", "false", atau angka jumlah proxy tepercaya',
       })
       .transform(parseTrustProxy),
+    // ORS (OpenRouteService) ada di PRD tetapi baru dipasang bila dibutuhkan.
+    ROUTING_PROVIDER: z.enum(['osrm']).default('osrm'),
+    ROUTING_BASE_URL: z.url({ protocol: /^https?$/ }).default(DEFAULT_ROUTING_BASE_URL),
     RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),
     LOGIN_RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE),
   })

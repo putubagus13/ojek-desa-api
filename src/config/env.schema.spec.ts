@@ -67,6 +67,39 @@ describe('validateEnv (autentikasi dan jaringan)', () => {
   });
 });
 
+describe('validateEnv (routing)', () => {
+  it('memakai OSRM publik sebagai bawaan (hanya untuk pengembangan)', () => {
+    const env = validateEnv(VALID_ENV);
+
+    expect(env.ROUTING_PROVIDER).toBe('osrm');
+    expect(env.ROUTING_BASE_URL).toBe('https://router.project-osrm.org');
+  });
+
+  it('menerima OSRM milik sendiri di jaringan internal', () => {
+    const env = validateEnv({ ...VALID_ENV, ROUTING_BASE_URL: 'http://osrm:5000' });
+
+    expect(env.ROUTING_BASE_URL).toBe('http://osrm:5000');
+  });
+
+  it.each(['ors', 'google', ''])(
+    'menolak ROUTING_PROVIDER yang belum didukung: "%s"',
+    (provider) => {
+      expect(() => validateEnv({ ...VALID_ENV, ROUTING_PROVIDER: provider })).toThrow(
+        /ROUTING_PROVIDER/,
+      );
+    },
+  );
+
+  it.each(['bukan-url', 'ftp://osrm.local', ''])(
+    'menolak ROUTING_BASE_URL tidak valid: "%s"',
+    (url) => {
+      expect(() => validateEnv({ ...VALID_ENV, ROUTING_BASE_URL: url })).toThrow(
+        /ROUTING_BASE_URL/,
+      );
+    },
+  );
+});
+
 describe('validateEnv', () => {
   it('menerima env yang valid dan mengubah PORT menjadi angka', () => {
     const env = validateEnv(VALID_ENV);
