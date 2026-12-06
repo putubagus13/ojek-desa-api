@@ -19,6 +19,7 @@ import {
 } from './modules/auth/auth.constants';
 import { AuthModule } from './modules/auth/auth.module';
 import { LOGIN_RATE_LIMIT_KEY } from './modules/auth/login-rate-limit.decorator';
+import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { LandmarksModule } from './modules/landmarks/landmarks.module';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -68,6 +69,7 @@ const reflector = new Reflector();
     TariffModule,
     ZonesModule,
     LandmarksModule,
+    CustomersModule,
     HealthModule,
   ],
   providers: [
