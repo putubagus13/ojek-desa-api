@@ -8,18 +8,54 @@ const MAX_PORT = 65535;
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
+/** HS256 butuh kunci minimal 256 bit; 32 karakter acak sudah memenuhinya. */
+const MIN_SECRET_LENGTH = 32;
+const PLACEHOLDER_SECRET_PREFIX = 'change-me';
+
+const DEFAULT_RATE_LIMIT_PER_MINUTE = 120;
+/** Login lebih ketat karena target brute force; batas gagal per username+IP diatur terpisah. */
+const DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE = 20;
+
+const TRUST_PROXY_PATTERN = /^(true|false|\d+)$/;
+
+/** `true`/`false`, atau jumlah proxy tepercaya di depan aplikasi (mis. `1` untuk satu reverse proxy). */
+function parseTrustProxy(value: string): boolean | number {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return Number(value);
+}
+
+const positiveInt = (fallback: number): z.ZodDefault<z.ZodCoercedNumber> =>
+  z.coerce.number().int().min(1).default(fallback);
+
 /**
  * Skema env aplikasi. Hanya variabel yang dipakai sprint ini; variabel baru
- * (JWT, Telegram, routing) ditambahkan bersama fitur yang memakainya.
+ * (Telegram, routing, elevation) ditambahkan bersama fitur yang memakainya.
  */
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(MIN_PORT).max(MAX_PORT).default(DEFAULT_PORT),
-  APP_URL: z.url(),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
-  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(MIN_PORT).max(MAX_PORT).default(DEFAULT_PORT),
+    APP_URL: z.url(),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+    JWT_ACCESS_SECRET: z.string().min(MIN_SECRET_LENGTH),
+    TRUST_PROXY: z
+      .string()
+      .default('false')
+      .refine((value) => TRUST_PROXY_PATTERN.test(value), {
+        message: 'harus "true", "false", atau angka jumlah proxy tepercaya',
+      })
+      .transform(parseTrustProxy),
+    RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),
+    LOGIN_RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE),
+  })
+  .refine(
+    (env) =>
+      env.NODE_ENV !== 'production' || !env.JWT_ACCESS_SECRET.startsWith(PLACEHOLDER_SECRET_PREFIX),
+    { path: ['JWT_ACCESS_SECRET'], message: 'tidak boleh memakai nilai contoh di production' },
+  );
 
 export type Env = z.infer<typeof envSchema>;
 

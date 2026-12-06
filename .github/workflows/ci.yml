@@ -48,6 +48,8 @@ jobs:
       DATABASE_URL: postgresql://ojek:ojek@localhost:5432/ojek_desa
       REDIS_URL: redis://localhost:6379
       LOG_LEVEL: silent
+      # Hanya untuk CI; bukan rahasia sungguhan.
+      JWT_ACCESS_SECRET: ci-only-secret-for-tests-not-used-in-production-123456
 
     steps:
       - uses: actions/checkout@v4

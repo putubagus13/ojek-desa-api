@@ -7,7 +7,65 @@ const VALID_ENV = {
   DATABASE_URL: 'postgresql://ojek:ojek@localhost:5432/ojek_desa',
   REDIS_URL: 'redis://localhost:6379',
   LOG_LEVEL: 'debug',
+  JWT_ACCESS_SECRET: 'a-test-secret-that-is-long-enough-123',
 };
+
+describe('validateEnv (autentikasi dan jaringan)', () => {
+  it('memakai nilai bawaan untuk TRUST_PROXY dan batas rate limit', () => {
+    const env = validateEnv(VALID_ENV);
+
+    expect(env.TRUST_PROXY).toBe(false);
+    expect(env.RATE_LIMIT_PER_MINUTE).toBe(120);
+    expect(env.LOGIN_RATE_LIMIT_PER_MINUTE).toBe(20);
+  });
+
+  it('gagal dan menyebut JWT_ACCESS_SECRET bila hilang', () => {
+    const { JWT_ACCESS_SECRET, ...rest } = VALID_ENV;
+    void JWT_ACCESS_SECRET;
+
+    expect(() => validateEnv(rest)).toThrow(/JWT_ACCESS_SECRET/);
+  });
+
+  it('menolak JWT_ACCESS_SECRET yang terlalu pendek, tanpa membocorkan nilainya', () => {
+    const act = (): unknown => validateEnv({ ...VALID_ENV, JWT_ACCESS_SECRET: 'pendek-sekali' });
+
+    expect(act).toThrow(/JWT_ACCESS_SECRET/);
+    expect(act).not.toThrow(/pendek-sekali/);
+  });
+
+  it('menolak secret placeholder "change-me" di production, tapi mengizinkannya di development', () => {
+    const placeholder = 'change-me-change-me-change-me-change-me';
+
+    expect(() =>
+      validateEnv({ ...VALID_ENV, NODE_ENV: 'production', JWT_ACCESS_SECRET: placeholder }),
+    ).toThrow(/JWT_ACCESS_SECRET/);
+    expect(() =>
+      validateEnv({ ...VALID_ENV, NODE_ENV: 'development', JWT_ACCESS_SECRET: placeholder }),
+    ).not.toThrow();
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['1', 1],
+    ['2', 2],
+  ])('TRUST_PROXY "%s" menjadi %p', (raw, expected) => {
+    expect(validateEnv({ ...VALID_ENV, TRUST_PROXY: raw }).TRUST_PROXY).toBe(expected);
+  });
+
+  it.each(['yes', '-1', '1.5', 'loopback'])('menolak TRUST_PROXY tidak valid: "%s"', (raw) => {
+    expect(() => validateEnv({ ...VALID_ENV, TRUST_PROXY: raw })).toThrow(/TRUST_PROXY/);
+  });
+
+  it.each(['0', '-5', 'abc'])('menolak batas rate limit tidak valid: "%s"', (raw) => {
+    expect(() => validateEnv({ ...VALID_ENV, RATE_LIMIT_PER_MINUTE: raw })).toThrow(
+      /RATE_LIMIT_PER_MINUTE/,
+    );
+    expect(() => validateEnv({ ...VALID_ENV, LOGIN_RATE_LIMIT_PER_MINUTE: raw })).toThrow(
+      /LOGIN_RATE_LIMIT_PER_MINUTE/,
+    );
+  });
+});
 
 describe('validateEnv', () => {
   it('menerima env yang valid dan mengubah PORT menjadi angka', () => {
