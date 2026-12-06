@@ -1,0 +1,32 @@
+// Skema awal (Sprint S0): hanya Role dan User.
+// Model lain (RefreshToken, AdminShift, Zone, dst.) ditambahkan bersama sprint yang memakainya;
+// lihat PRD bagian 12 untuk skema lengkap.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  COORDINATOR
+}
+
+model User {
+  id                     String    @id @default(cuid())
+  username               String    @unique
+  name                   String
+  role                   Role
+  passwordHash           String
+  canManualDispatch      Boolean   @default(false)
+  dispatchKeyHash        String?
+  dispatchKeyFailCount   Int       @default(0)
+  dispatchKeyLockedUntil DateTime?
+  isActive               Boolean   @default(true)
+  createdAt              DateTime  @default(now())
+}

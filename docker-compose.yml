@@ -1,0 +1,38 @@
+# Postgres + Redis untuk development lokal. Kredensial di sini hanya untuk lokal,
+# harus sama dengan DATABASE_URL / REDIS_URL di .env.example.
+# Port host bisa diganti lewat POSTGRES_PORT / REDIS_PORT di .env bila port bawaan sudah
+# dipakai proyek lain; sesuaikan juga port di DATABASE_URL / REDIS_URL.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ojek
+      POSTGRES_PASSWORD: ojek
+      POSTGRES_DB: ojek_desa
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ojek -d ojek_desa']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:
