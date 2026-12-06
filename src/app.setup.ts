@@ -1,5 +1,5 @@
 import './common/zod-locale';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, RequestMethod } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
@@ -17,6 +17,7 @@ import {
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { Env } from './config/env.schema';
 import { REFRESH_COOKIE_NAME } from './modules/auth/auth.constants';
+import { WEBHOOK_ROUTE } from './modules/telegram/telegram.constants';
 import { RealtimeIoAdapter } from './modules/realtime/realtime-io.adapter';
 
 /**
@@ -76,7 +77,10 @@ export function configureApp(app: INestApplication): void {
   const dashboardOrigin = new URL(config.get('APP_URL', { infer: true })).origin;
   app.enableCors({ origin: dashboardOrigin, credentials: true });
   app.useWebSocketAdapter(new RealtimeIoAdapter(app, dashboardOrigin));
-  app.setGlobalPrefix(API_PREFIX, { exclude: [HEALTH_PATH] });
+  // Webhook Telegram tanpa prefix (PRD 13): URL-nya didaftarkan manual ke Telegram.
+  app.setGlobalPrefix(API_PREFIX, {
+    exclude: [HEALTH_PATH, { path: WEBHOOK_ROUTE, method: RequestMethod.POST }],
+  });
   app.useGlobalPipes(new ZodValidationPipe());
   app.useGlobalFilters(new HttpExceptionFilter());
   setupSwagger(app);

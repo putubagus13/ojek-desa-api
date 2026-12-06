@@ -23,6 +23,8 @@ const DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE = 20;
 const DEFAULT_ROUTING_BASE_URL = 'https://router.project-osrm.org';
 
 const DEFAULT_UPLOAD_DIR = 'uploads';
+const TELEGRAM_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]+$/;
+const TELEGRAM_SECRET_PATTERN = /^[A-Za-z0-9_-]{16,256}$/;
 
 const TRUST_PROXY_PATTERN = /^(true|false|\d+)$/;
 
@@ -59,11 +61,27 @@ export const envSchema = z
     // ORS (OpenRouteService) ada di PRD tetapi baru dipasang bila dibutuhkan.
     ROUTING_PROVIDER: z.enum(['osrm']).default('osrm'),
     ROUTING_BASE_URL: z.url({ protocol: /^https?$/ }).default(DEFAULT_ROUTING_BASE_URL),
+    // Bot Telegram driver. Tanpa token, bot nonaktif (API tetap jalan; berguna untuk test dan dev tanpa bot).
+    TELEGRAM_BOT_TOKEN: z
+      .string()
+      .regex(TELEGRAM_TOKEN_PATTERN, { message: 'bukan token bot Telegram (format 123456:ABC…)' })
+      .optional(),
+    TELEGRAM_MODE: z.enum(['polling', 'webhook']).default('polling'),
+    // Dipakai di path webhook dan header `X-Telegram-Bot-Api-Secret-Token`; karakter yang diizinkan Telegram.
+    TELEGRAM_WEBHOOK_SECRET: z
+      .string()
+      .regex(TELEGRAM_SECRET_PATTERN, { message: 'harus 16–256 karakter A–Z a–z 0–9 _ -' })
+      .optional(),
     // Folder berkas unggahan (foto driver). Relatif terhadap tempat aplikasi dijalankan; di production pakai volume yang dibackup.
     UPLOAD_DIR: z.string().min(1).default(DEFAULT_UPLOAD_DIR),
     RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),
     LOGIN_RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE),
   })
+  .refine(
+    (env) =>
+      !env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_MODE !== 'webhook' || !!env.TELEGRAM_WEBHOOK_SECRET,
+    { path: ['TELEGRAM_WEBHOOK_SECRET'], message: 'wajib diisi bila TELEGRAM_MODE=webhook' },
+  )
   .refine(
     (env) =>
       env.NODE_ENV !== 'production' || !env.JWT_ACCESS_SECRET.startsWith(PLACEHOLDER_SECRET_PREFIX),

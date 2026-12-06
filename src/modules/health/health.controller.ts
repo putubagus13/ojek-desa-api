@@ -9,6 +9,7 @@ import { HealthCheck, HealthCheckResult, HealthCheckService } from '@nestjs/term
 import { HEALTH_PATH } from '../../common/constants/app.constants';
 import { Public } from '../../common/decorators/public.decorator';
 import { SkipEnvelope } from '../../common/decorators/skip-envelope.decorator';
+import { TelegramHealthIndicator } from '../telegram/telegram.health';
 import { PrismaHealthIndicator } from './prisma.health';
 
 /**
@@ -24,6 +25,7 @@ export class HealthController {
   constructor(
     private readonly health: HealthCheckService,
     private readonly database: PrismaHealthIndicator,
+    private readonly telegram: TelegramHealthIndicator,
   ) {}
 
   @Get()
@@ -56,6 +58,9 @@ export class HealthController {
     },
   })
   check(): Promise<HealthCheckResult> {
-    return this.health.check([() => this.database.isHealthy('database')]);
+    return this.health.check([
+      () => this.database.isHealthy('database'),
+      () => this.telegram.isHealthy('telegram'),
+    ]);
   }
 }

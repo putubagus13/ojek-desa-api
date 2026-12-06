@@ -27,6 +27,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { TariffModule } from './modules/tariff/tariff.module';
 import { UsersModule } from './modules/users/users.module';
+import { TelegramModule } from './modules/telegram/telegram.module';
 import { ZonesModule } from './modules/zones/zones.module';
 import { DriversModule } from './modules/drivers/drivers.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -70,6 +71,7 @@ const reflector = new Reflector();
     UsersModule,
     ShiftsModule,
     SettingsModule,
+    TelegramModule,
     TariffModule,
     ZonesModule,
     LandmarksModule,

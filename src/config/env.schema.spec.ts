@@ -100,6 +100,55 @@ describe('validateEnv (routing)', () => {
   );
 });
 
+describe('validateEnv (bot Telegram dan unggahan)', () => {
+  const TOKEN = '123456789:AAE-abc_DEF123';
+  const SECRET = 'rahasia-webhook-0123456789';
+
+  it('bot nonaktif bila token kosong; bawaan polling dan folder uploads', () => {
+    const env = validateEnv(VALID_ENV);
+
+    expect(env.TELEGRAM_BOT_TOKEN).toBeUndefined();
+    expect(env.TELEGRAM_MODE).toBe('polling');
+    expect(env.UPLOAD_DIR).toBe('uploads');
+  });
+
+  it('mode polling cukup dengan token', () => {
+    expect(validateEnv({ ...VALID_ENV, TELEGRAM_BOT_TOKEN: TOKEN }).TELEGRAM_BOT_TOKEN).toBe(TOKEN);
+  });
+
+  it('mode webhook dengan token wajib punya secret', () => {
+    const env = { ...VALID_ENV, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_MODE: 'webhook' };
+
+    expect(() => validateEnv(env)).toThrow(/TELEGRAM_WEBHOOK_SECRET/);
+    expect(validateEnv({ ...env, TELEGRAM_WEBHOOK_SECRET: SECRET }).TELEGRAM_WEBHOOK_SECRET).toBe(
+      SECRET,
+    );
+  });
+
+  it.each(['tidak-valid', '123456789', ':rahasiaXYZ', '12 34:abc'])(
+    'menolak token yang bentuknya salah, tanpa membocorkan nilainya: "%s"',
+    (token) => {
+      const act = (): unknown => validateEnv({ ...VALID_ENV, TELEGRAM_BOT_TOKEN: token });
+
+      expect(act).toThrow(/TELEGRAM_BOT_TOKEN/);
+      expect(act).not.toThrow(new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    },
+  );
+
+  it.each(['pendek', 'mengandung/garis/miring/0123456789', 'spasi di tengah 0123456789'])(
+    'menolak secret webhook yang tidak aman untuk path: "%s"',
+    (secret) => {
+      expect(() => validateEnv({ ...VALID_ENV, TELEGRAM_WEBHOOK_SECRET: secret })).toThrow(
+        /TELEGRAM_WEBHOOK_SECRET/,
+      );
+    },
+  );
+
+  it('menolak TELEGRAM_MODE yang tidak dikenal', () => {
+    expect(() => validateEnv({ ...VALID_ENV, TELEGRAM_MODE: 'sse' })).toThrow(/TELEGRAM_MODE/);
+  });
+});
+
 describe('validateEnv', () => {
   it('menerima env yang valid dan mengubah PORT menjadi angka', () => {
     const env = validateEnv(VALID_ENV);
