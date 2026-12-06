@@ -13,6 +13,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -84,6 +85,7 @@ export class LandmarksController {
   @ApiOperation({ summary: 'Hapus patokan' })
   @ApiOkResponse({ type: EmptyResponseDto })
   @ApiNotFoundResponse({ description: 'Patokan tidak ada (`LANDMARK_NOT_FOUND`)' })
+  @ApiConflictResponse({ description: 'Patokan sudah dipakai order (`LANDMARK_IN_USE`)' })
   async remove(@Param('id') id: string): Promise<null> {
     await this.landmarks.remove(id);
     return null;

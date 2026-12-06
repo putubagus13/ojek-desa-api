@@ -90,7 +90,7 @@ export class ZonesController {
   })
   @ApiOkResponse({ type: EmptyResponseDto })
   @ApiNotFoundResponse({ description: 'Zona tidak ada (`ZONE_NOT_FOUND`)' })
-  @ApiConflictResponse({ description: 'Zona masih punya patokan (`ZONE_IN_USE`)' })
+  @ApiConflictResponse({ description: 'Zona masih dipakai patokan atau order (`ZONE_IN_USE`)' })
   async remove(@Param('id') id: string): Promise<null> {
     await this.zones.remove(id);
     return null;

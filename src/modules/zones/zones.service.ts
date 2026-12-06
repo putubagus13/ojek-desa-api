@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ERROR_CODES } from '../../common/constants/error-codes';
-import { isUniqueViolation } from '../../common/utils/prisma-errors';
+import { isForeignKeyViolation, isUniqueViolation } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditContext } from '../audit/audit-context';
 import { CreateZoneBody, UpdateZoneBody, ZoneItem } from './dto/zones.dto';
@@ -32,11 +32,12 @@ const zoneNotFound = (): NotFoundException =>
 const codeTaken = (): ConflictException =>
   new ConflictException({ code: ERROR_CODES.ZONE_CODE_TAKEN, message: 'Kode zona sudah dipakai' });
 
-const zoneInUse = (landmarkCount: number): ConflictException =>
+const zoneInUse = (landmarkCount: number, orderCount: number): ConflictException =>
   new ConflictException({
     code: ERROR_CODES.ZONE_IN_USE,
-    message: 'Zona masih punya patokan. Pindahkan atau hapus patokannya terlebih dulu.',
-    details: { landmarkCount },
+    message:
+      'Zona masih dipakai patokan atau order. Pindahkan atau hapus patokannya terlebih dulu; zona yang sudah dipakai order tidak bisa dihapus.',
+    details: { landmarkCount, orderCount },
   });
 
 const invalidNeighbors = (message: string, ids?: string[]): BadRequestException =>
@@ -93,15 +94,23 @@ export class ZonesService {
     }
   }
 
-  /** Menghapus zona (relasi tetangganya ikut terhapus). Ditolak selama zona masih punya patokan. */
+  /** Menghapus zona (relasi tetangganya ikut terhapus). Ditolak selama masih dipakai patokan atau order. */
   async remove(id: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const before = await tx.zone.findUnique({ where: { id }, include: WITH_NEIGHBORS });
-      if (!before) throw zoneNotFound();
-      if (before._count.landmarks > 0) throw zoneInUse(before._count.landmarks);
-      this.auditContext.setBefore(toItem(before));
-      await tx.zone.delete({ where: { id } });
-    });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const before = await tx.zone.findUnique({ where: { id }, include: WITH_NEIGHBORS });
+        if (!before) throw zoneNotFound();
+        const orderCount = await tx.order.count({ where: { pickupZoneId: id } });
+        if (before._count.landmarks > 0 || orderCount > 0) {
+          throw zoneInUse(before._count.landmarks, orderCount);
+        }
+        this.auditContext.setBefore(toItem(before));
+        await tx.zone.delete({ where: { id } });
+      });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) throw zoneInUse(0, 0);
+      throw error;
+    }
   }
 
   /**

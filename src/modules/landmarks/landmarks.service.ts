@@ -1,6 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ERROR_CODES } from '../../common/constants/error-codes';
+import { isForeignKeyViolation } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditContext } from '../audit/audit-context';
 import {
@@ -22,6 +28,13 @@ const toItem = (row: LandmarkRow): LandmarkItem => ({
   zoneId: row.zoneId,
   zoneCode: row.zone.code,
 });
+
+const landmarkInUse = (orderCount?: number): ConflictException =>
+  new ConflictException({
+    code: ERROR_CODES.LANDMARK_IN_USE,
+    message: 'Patokan sudah dipakai order sehingga tidak bisa dihapus.',
+    details: orderCount === undefined ? undefined : { orderCount },
+  });
 
 const landmarkNotFound = (): NotFoundException =>
   new NotFoundException({
@@ -103,13 +116,23 @@ export class LandmarksService {
     });
   }
 
+  /** Ditolak selama masih ada order yang memakai patokan ini sebagai jemput atau tujuan. */
   async remove(id: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const before = await tx.landmark.findUnique({ where: { id }, include: WITH_ZONE });
-      if (!before) throw landmarkNotFound();
-      this.auditContext.setBefore(toItem(before));
-      await tx.landmark.delete({ where: { id } });
-    });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const before = await tx.landmark.findUnique({ where: { id }, include: WITH_ZONE });
+        if (!before) throw landmarkNotFound();
+        const orderCount = await tx.order.count({
+          where: { OR: [{ pickupLandmarkId: id }, { dropLandmarkId: id }] },
+        });
+        if (orderCount > 0) throw landmarkInUse(orderCount);
+        this.auditContext.setBefore(toItem(before));
+        await tx.landmark.delete({ where: { id } });
+      });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) throw landmarkInUse();
+      throw error;
+    }
   }
 
   private async assertZoneExists(tx: Prisma.TransactionClient, zoneId: string): Promise<void> {
