@@ -1,5 +1,5 @@
 // Skema bertahap mengikuti PRD bagian 12. Model baru ditambahkan bersama sprint yang memakainya.
-// S0: Role, User. S1: RefreshToken, AdminShift, AuditLog.
+// S0: Role, User. S1: RefreshToken, AdminShift, AuditLog. S2: ServiceType, AppSetting, Zone, Landmark.
 
 generator client {
   provider = "prisma-client-js"
@@ -14,6 +14,14 @@ enum Role {
   OWNER
   ADMIN
   COORDINATOR
+}
+
+enum ServiceType {
+  OJEK
+  ANTAR
+  TITIP
+  MAKAN
+  SEKOLAH
 }
 
 model User {
@@ -77,4 +85,13 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([createdAt])
+}
+
+/// Nilai pengaturan yang diubah OWNER. Key yang belum pernah diubah tidak punya baris:
+/// nilai bawaannya ada di `settings.registry.ts`, sehingga default baru otomatis berlaku.
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 }
