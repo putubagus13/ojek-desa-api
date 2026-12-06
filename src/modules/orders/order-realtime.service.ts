@@ -23,14 +23,17 @@ export class OrderRealtimeService {
   }
 
   /** `from` diisi bila status berpindah; perubahan data tanpa pindah status hanya mengirim `order.updated`. */
-  updated(order: OrderDetail, change: { from: OrderStatus; actor: AuthenticatedUser }): void {
+  updated(
+    order: OrderDetail,
+    change: { from: OrderStatus; actor: AuthenticatedUser | null },
+  ): void {
     this.realtime.emit('order.updated', detailToCard(order));
     if (change.from !== order.status) {
       this.realtime.emit('order.status_changed', {
         orderId: order.id,
         from: change.from,
         to: order.status,
-        actor: { id: change.actor.id, name: change.actor.name },
+        actor: change.actor ? { id: change.actor.id, name: change.actor.name } : null,
       });
     }
     this.alerts.sync(order.id, order.dailyNumber, order.alert);

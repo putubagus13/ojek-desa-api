@@ -148,7 +148,7 @@ const listOrdersQuerySchema = paginationQuerySchema.extend({
 const orderStatusSchema = z.enum(OrderStatus);
 
 const orderAlertSchema = z.object({
-  type: z.enum(['NOT_HEADING', 'NO_PICKUP']),
+  type: z.enum(['NOT_HEADING', 'NO_PICKUP', 'NO_DRIVER']),
   minutes: z.number().int().meta({ description: 'Sudah berapa menit di status ini' }),
   message: z.string(),
 });
@@ -176,6 +176,22 @@ const orderCardSchema = z.object({
   }),
   scheduledAt: z.iso.datetime().nullable(),
   note: z.string().nullable(),
+  driver: z
+    .object({ id: z.string(), name: z.string(), plate: z.string() })
+    .nullable()
+    .meta({ description: 'Driver yang ditetapkan; null sebelum ASSIGNED' }),
+  round: z
+    .object({
+      id: z.string(),
+      attempt: z.number().int().meta({ description: '1 = ronde pertama, 2 = ronde ulang' }),
+      closesAt: z.iso.datetime().nullable(),
+      interestCount: z.number().int(),
+    })
+    .nullable()
+    .meta({
+      description:
+        'Ronde dispatch yang sedang terbuka (untuk timer jendela minat); selain itu null',
+    }),
   alert: orderAlertSchema.nullable().meta({
     description: 'Tanda bahaya bila order terlalu lama di status ini (FR-ORD-09); selain itu null',
   }),
@@ -185,6 +201,10 @@ const orderCardSchema = z.object({
 const orderDetailSchema = orderCardSchema.extend({
   cancelReason: z.string().nullable(),
   createdBy: z.object({ id: z.string(), name: z.string() }),
+  driverPhone: z
+    .string()
+    .nullable()
+    .meta({ description: 'Nomor WhatsApp driver (untuk menelepon bila bot bermasalah)' }),
 });
 
 const orderEventSchema = z.object({

@@ -1,4 +1,4 @@
-import { OrderStatus, Prisma } from '@prisma/client';
+import { ActorType, OrderStatus, Prisma } from '@prisma/client';
 
 export interface AdminOrderEvent {
   orderId: string;
@@ -26,4 +26,22 @@ export async function recordAdminEvent(
       note: event.note,
     },
   });
+}
+
+export interface OrderEventInput {
+  orderId: string;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus;
+  actorType: ActorType;
+  /** Id user (ADMIN), id driver (DRIVER), atau `null` (BOT/SYSTEM). */
+  actorId: string | null;
+  note: string;
+}
+
+/** Riwayat order untuk pelaku mana pun (admin, driver, bot, sistem). Dipakai dispatch dan tombol driver. */
+export async function recordOrderEvent(
+  tx: Prisma.TransactionClient,
+  event: OrderEventInput,
+): Promise<void> {
+  await tx.orderEvent.create({ data: event });
 }

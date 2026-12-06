@@ -1,20 +1,31 @@
 import { Module } from '@nestjs/common';
 import { CustomersModule } from '../customers/customers.module';
+import { DriversModule } from '../drivers/drivers.module';
 import { LandmarksModule } from '../landmarks/landmarks.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { SettingsModule } from '../settings/settings.module';
 import { TariffModule } from '../tariff/tariff.module';
+import { TelegramModule } from '../telegram/telegram.module';
 import { OrderActionsService } from './order-actions.service';
 import { OrderAlertScanner } from './order-alert.scanner';
 import { OrderAlertTracker } from './order-alert.tracker';
 import { OrderEditService } from './order-edit.service';
 import { OrderRealtimeService } from './order-realtime.service';
+import { OrderReleaseService } from './order-release.service';
 import { OrderRouteResolver } from './order-route.resolver';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 
 @Module({
-  imports: [CustomersModule, LandmarksModule, RealtimeModule, SettingsModule, TariffModule],
+  imports: [
+    CustomersModule,
+    DriversModule,
+    LandmarksModule,
+    RealtimeModule,
+    SettingsModule,
+    TariffModule,
+    TelegramModule,
+  ],
   controllers: [OrdersController],
   providers: [
     OrdersService,
@@ -22,9 +33,10 @@ import { OrdersService } from './orders.service';
     OrderEditService,
     OrderRouteResolver,
     OrderRealtimeService,
+    OrderReleaseService,
     OrderAlertTracker,
     OrderAlertScanner,
   ],
-  exports: [OrdersService],
+  exports: [OrdersService, OrderRealtimeService],
 })
 export class OrdersModule {}

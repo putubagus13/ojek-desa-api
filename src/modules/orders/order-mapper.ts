@@ -1,17 +1,32 @@
 import { Prisma } from '@prisma/client';
 import { OrderCard, OrderDetail } from './dto/orders.dto';
-import { CardAlert } from './order-alert.rules';
+import { CardAlert, isNoDriver } from './order-alert.rules';
 
 /** Relasi yang dibutuhkan untuk membentuk kartu/detail order. */
 export const ORDER_INCLUDE = {
   customer: { select: { id: true, name: true, phone: true } },
   createdBy: { select: { id: true, name: true } },
+  driver: { select: { id: true, name: true, plate: true, phone: true } },
+  /** Ronde terakhir: menentukan ronde yang sedang berjalan dan apakah dispatch sudah menyerah. */
+  rounds: {
+    orderBy: { opensAt: 'desc' },
+    take: 1,
+    select: {
+      id: true,
+      status: true,
+      attempt: true,
+      closesAt: true,
+      _count: { select: { interests: true } },
+    },
+  },
 } satisfies Prisma.OrderInclude;
 
 export type OrderRow = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
 
 /** Kartu untuk papan dan daftar order. */
 export function toOrderCard(row: OrderRow, alert: CardAlert | null): OrderCard {
+  const latest = row.rounds[0];
+  const open = latest?.status === 'OPEN' ? latest : null;
   return {
     id: row.id,
     code: row.code,
@@ -32,18 +47,50 @@ export function toOrderCard(row: OrderRow, alert: CardAlert | null): OrderCard {
     scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
     note: row.note,
     alert,
+    driver: row.driver
+      ? { id: row.driver.id, name: row.driver.name, plate: row.driver.plate }
+      : null,
+    round: open
+      ? {
+          id: open.id,
+          attempt: open.attempt,
+          closesAt: open.closesAt ? open.closesAt.toISOString() : null,
+          interestCount: open._count.interests,
+        }
+      : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
 
 export function toOrderDetail(row: OrderRow, alert: CardAlert | null): OrderDetail {
-  return { ...toOrderCard(row, alert), cancelReason: row.cancelReason, createdBy: row.createdBy };
+  return {
+    ...toOrderCard(row, alert),
+    cancelReason: row.cancelReason,
+    createdBy: row.createdBy,
+    driverPhone: row.driver?.phone ?? null,
+  };
 }
 
 /** Bentuk kartu dari detail, untuk event realtime (`OrderCard`). */
 export function detailToCard(detail: OrderDetail): OrderCard {
-  const { cancelReason, createdBy, ...card } = detail;
+  const { cancelReason, createdBy, driverPhone, ...card } = detail;
   void cancelReason;
   void createdBy;
+  void driverPhone;
   return card;
+}
+
+/** Masukan penilaian alert dari baris order (termasuk apakah dispatch sudah menyerah). */
+export function alertSource(row: OrderRow): {
+  status: OrderRow['status'];
+  statusChangedAt: Date;
+  dailyNumber: number;
+  noDriver: boolean;
+} {
+  return {
+    status: row.status,
+    statusChangedAt: row.statusChangedAt,
+    dailyNumber: row.dailyNumber,
+    noDriver: isNoDriver(row.status, row.rounds[0]),
+  };
 }

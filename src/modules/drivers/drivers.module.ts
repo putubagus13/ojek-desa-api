@@ -23,6 +23,6 @@ import { DriversService } from './drivers.service';
     DriverActivationService,
     DriverWorkService,
   ],
-  exports: [DriversService, DriverActivationService, DriverWorkService],
+  exports: [DriversService, DriverActivationService, DriverWorkService, DriverRealtimeService],
 })
 export class DriversModule {}

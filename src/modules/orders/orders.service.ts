@@ -18,7 +18,7 @@ import {
   OrderMessageItem,
 } from './dto/orders.dto';
 import { allocateOrderNumber } from './order-numbering';
-import { OrderRow, ORDER_INCLUDE, toOrderCard, toOrderDetail } from './order-mapper';
+import { OrderRow, ORDER_INCLUDE, alertSource, toOrderCard, toOrderDetail } from './order-mapper';
 import { recordAdminEvent } from './order-events';
 import { findOrderRow } from './order-lookup';
 import { parseSchedule } from './order-schedule.parser';
@@ -234,16 +234,14 @@ export class OrdersService {
   }
 
   /** Pengaturan batas alert dibaca sekali, lalu dipakai untuk satu atau banyak order. */
-  private async alertContext(): Promise<
-    (row: Pick<OrderRow, 'status' | 'statusChangedAt' | 'dailyNumber'>) => CardAlert | null
-  > {
+  private async alertContext(): Promise<(row: OrderRow) => CardAlert | null> {
     const settings = await this.settings.getValues();
     const now = new Date();
     const thresholds = {
       notHeadingMin: settings['alert.notHeadingMin'],
       noPickupMin: settings['alert.noPickupMin'],
     };
-    return (row) => cardAlert(row, now, thresholds);
+    return (row) => cardAlert(alertSource(row), now, thresholds);
   }
 
   private findRow(id: string): Promise<OrderRow> {

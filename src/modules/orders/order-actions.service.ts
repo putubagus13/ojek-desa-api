@@ -7,6 +7,7 @@ import { CancelOrderBody, OrderDetail } from './dto/orders.dto';
 import { recordAdminEvent } from './order-events';
 import { findOrderRow } from './order-lookup';
 import { OrderRealtimeService } from './order-realtime.service';
+import { OrderReleaseService, ReleaseEffects } from './order-release.service';
 import { OrdersService } from './orders.service';
 import { canCancel, canTransition, isEditable } from './order-status.rules';
 
@@ -22,6 +23,8 @@ interface StatusChange {
   cancelReason?: string;
   /** Syarat tambahan pada UPDATE selain status asal. */
   guard?: Prisma.OrderWhereInput;
+  /** Pekerjaan tambahan di transaksi yang sama (mis. melepas driver saat pembatalan). */
+  inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
 }
 
 /**
@@ -35,6 +38,7 @@ export class OrderActionsService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly live: OrderRealtimeService,
+    private readonly release: OrderReleaseService,
   ) {}
 
   /** NEW → CONFIRMED. Order yang terkunci menunggu transfer tidak bisa dikonfirmasi (FR-ORD-05). */
@@ -99,10 +103,16 @@ export class OrderActionsService {
         `Order berstatus ${order.status} tidak bisa dibatalkan`,
       );
     }
-    return this.moveStatus(user, order.id, order.status, 'CANCELLED', {
+    let effects: ReleaseEffects | null = null;
+    const detail = await this.moveStatus(user, order.id, order.status, 'CANCELLED', {
       note: body.reason,
       cancelReason: body.reason,
+      inTransaction: async (tx) => {
+        effects = await this.release.releaseInTransaction(tx, order);
+      },
     });
+    if (effects) await this.release.notify(order.dailyNumber, effects);
+    return detail;
   }
 
   private async moveStatus(
@@ -112,7 +122,7 @@ export class OrderActionsService {
     to: OrderStatus,
     change: StatusChange,
   ): Promise<OrderDetail> {
-    const { note, cancelReason, guard } = change;
+    const { note, cancelReason, guard, inTransaction } = change;
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const { count } = await tx.order.updateMany({
         where: { id, status: from, ...guard },
@@ -130,6 +140,7 @@ export class OrderActionsService {
         adminId: user.id,
         note,
       });
+      await inTransaction?.(tx);
     });
     return this.publish(user, id, from);
   }

@@ -4,7 +4,7 @@ import { formatDailyNumber } from './order-code';
 /** Nama layanan di teks ke customer. Nama resmi produk masih Q1 di PRD; ubah di sini bila sudah ditetapkan. */
 const BRAND_NAME = 'Ojek Desa';
 
-const SERVICE_LABEL: Record<ServiceType, string> = {
+export const SERVICE_LABEL: Record<ServiceType, string> = {
   OJEK: 'Ojek',
   ANTAR: 'Antar barang',
   TITIP: 'Titip beli',
