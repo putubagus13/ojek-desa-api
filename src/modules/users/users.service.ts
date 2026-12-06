@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { ERROR_CODES } from '../../common/constants/error-codes';
 import { Paginated, toPaginated, toSkipTake } from '../../common/dto/pagination';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
+import { isUniqueViolation } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditContext } from '../audit/audit-context';
 import { PasswordService } from '../auth/password.service';
@@ -32,10 +33,6 @@ const usernameTaken = (): ConflictException =>
     code: ERROR_CODES.USERNAME_TAKEN,
     message: 'Username sudah dipakai',
   });
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-}
 
 function toWhere(query: ListUsersQuery): Prisma.UserWhereInput {
   const { role, isActive, q } = query;
@@ -108,7 +105,9 @@ export class UsersService {
       if (violation) throw this.violationError(violation);
 
       const deactivating = patch.isActive === false && target.isActive;
-      if (deactivating) await this.assertNoActiveShift(tx, id);
+      const changingRole = patch.role !== undefined && patch.role !== target.role;
+      // Mengubah peran saat bertugas membuat user tidak bisa lagi menutup shift-nya (hanya ADMIN bisa).
+      if (deactivating || changingRole) await this.assertNoActiveShift(tx, id);
 
       // Snapshot "sebelum" dititipkan ke audit log (sudah tanpa data sensitif karena dari USER_SELECT).
       this.auditContext.setBefore(toItem(target));

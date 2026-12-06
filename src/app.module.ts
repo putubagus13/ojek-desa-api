@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { ActiveShiftGuard } from './common/guards/active-shift.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
@@ -19,6 +20,7 @@ import {
 import { AuthModule } from './modules/auth/auth.module';
 import { LOGIN_RATE_LIMIT_KEY } from './modules/auth/login-rate-limit.decorator';
 import { HealthModule } from './modules/health/health.module';
+import { ShiftsModule } from './modules/shifts/shifts.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -57,13 +59,15 @@ const reflector = new Reflector();
     AuditModule,
     AuthModule,
     UsersModule,
+    ShiftsModule,
     HealthModule,
   ],
   providers: [
-    // Urutan guard penting: batas laju → login → peran.
+    // Urutan guard penting: batas laju → login → peran → shift aktif.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: ActiveShiftGuard },
     // Urutan interceptor penting: yang didaftarkan lebih dulu membungkus yang berikutnya. Envelope
     // harus di luar agar AuditInterceptor melihat hasil mentah handler (mis. `result.id`).
     { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },

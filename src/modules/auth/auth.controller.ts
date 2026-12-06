@@ -121,10 +121,11 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Profil user yang sedang login',
-    description: 'Mengembalikan profil dan izin. Shift aktif ditambahkan oleh modul shift.',
+    description:
+      'Mengembalikan profil, izin, dan shift aktif milik user ini (null bila tidak bertugas).',
   })
   @ApiOkResponse({ type: MeResponseDto, description: 'Profil dan izin' })
-  me(@CurrentUser() user: AuthenticatedUser): MeResult {
+  me(@CurrentUser() user: AuthenticatedUser): Promise<MeResult> {
     return this.auth.me(user);
   }
 }

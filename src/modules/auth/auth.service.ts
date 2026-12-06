@@ -4,6 +4,7 @@ import { Prisma, User } from '@prisma/client';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { ShiftsService } from '../shifts/shifts.service';
 import { ACCESS_TOKEN_TTL_SECONDS, AUTH_AUDIT_ACTIONS } from './auth.constants';
 import { invalidCredentials, invalidRefreshToken } from './auth.errors';
 import { AccessTokenResult, LoginResult, MeResult, UserProfile } from './dto/auth.dto';
@@ -30,6 +31,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly attempts: LoginAttemptsService,
     private readonly audit: AuditService,
+    private readonly shifts: ShiftsService,
   ) {}
 
   /**
@@ -99,10 +101,11 @@ export class AuthService {
     });
   }
 
-  me(user: AuthenticatedUser): MeResult {
+  async me(user: AuthenticatedUser): Promise<MeResult> {
     return {
       user: toProfile(user),
       permissions: { canManualDispatch: canUseManualDispatch(user) },
+      activeShift: await this.shifts.activeFor(user.id),
     };
   }
 

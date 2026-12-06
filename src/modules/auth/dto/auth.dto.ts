@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PASSWORD_MAX_LENGTH } from '../../../common/constants/validation.constants';
 import { envelope } from '../../../common/dto/envelope';
 import { personNameSchema, roleSchema, usernameSchema } from '../../../common/dto/fields';
+import { shiftItemSchema } from '../../shifts/dto/shifts.dto';
 
 export const userProfileSchema = z.object({
   id: z.string().meta({ example: 'cm4x0abc0000xyz' }),
@@ -30,6 +31,9 @@ const loginResultSchema = accessTokenSchema.extend({ user: userProfileSchema });
 
 const meSchema = z.object({
   user: userProfileSchema,
+  activeShift: shiftItemSchema
+    .nullable()
+    .meta({ description: 'Shift aktif milik user ini; null bila sedang tidak bertugas' }),
   permissions: z.object({
     canManualDispatch: z.boolean().meta({
       description: 'Boleh melakukan dispatch manual (tetap butuh Kunci Dispatch)',
