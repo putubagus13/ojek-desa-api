@@ -12,6 +12,12 @@ function defaults(): SettingValues {
   ) as unknown as SettingValues;
 }
 
+const withFares = (kmFares: number[], extra: Partial<SettingValues> = {}): SettingValues => ({
+  ...defaults(),
+  'tariff.kmFares': kmFares,
+  ...extra,
+});
+
 describe('SETTINGS (registry)', () => {
   it('semua nilai bawaan lolos skemanya sendiri dan konsisten satu sama lain', () => {
     for (const key of SETTING_KEYS) {
@@ -20,23 +26,36 @@ describe('SETTINGS (registry)', () => {
     expect(findSettingsProblems(defaults())).toEqual([]);
   });
 
-  it('nilai bawaan tarif sama dengan PRD, dan talangan Rp2.000 dengan batas Rp100.000', () => {
+  it('tabel tarif bawaan meniru PRD: km 1–3 Rp10.000, km 10 Rp27.500, km 15 Rp56.500', () => {
+    const fares = defaults()['tariff.kmFares'];
+
+    expect(fares.slice(0, 3)).toEqual([10_000, 10_000, 10_000]);
+    expect(fares[9]).toBe(27_500);
+    expect(fares[14]).toBe(56_500);
+  });
+
+  it('fee talangan bawaan Rp2.000 dan batas talangan Rp100.000', () => {
     const values = defaults();
 
-    expect(values['tariff.minFare']).toBe(10_000);
-    expect(values['tariff.baseMeters']).toBe(3_000);
-    expect(values['tariff.perKmFare']).toBe(2_500);
-    expect(values['tariff.zoneLimitMeters']).toBe(10_000);
-    expect(values['tariff.outOfZoneFactorPercent']).toBe(150);
-    expect(values['tariff.roundingStep']).toBe(500);
     expect(values['tariff.talanganFee']).toBe(2_000);
     expect(values['tariff.talanganLimit']).toBe(100_000);
+    expect(values['tariff.roundingStep']).toBe(500);
+    expect(values['tariff.zoneLimitMeters']).toBe(10_000);
+  });
+
+  it('key tarif lama (pita tetap) sudah digantikan tabel per km', () => {
+    for (const old of [
+      'tariff.minFare',
+      'tariff.baseMeters',
+      'tariff.perKmFare',
+      'tariff.outOfZoneFactorPercent',
+    ]) {
+      expect(SETTING_KEYS).not.toContain(old);
+    }
   });
 
   it('nilai bawaan non-tarif sama dengan PRD bagian 7.7', () => {
-    const values = defaults();
-
-    expect(values).toMatchObject({
+    expect(defaults()).toMatchObject({
       'dispatch.windowSec': 30,
       'dispatch.fastAssignSec': 10,
       'dispatch.scheduledWindowMin': 30,
@@ -59,18 +78,24 @@ describe('SETTINGS (registry)', () => {
 
 describe('settingsPatchSchema', () => {
   it('menerima sebagian key dan menolak key yang tidak dikenal', () => {
-    expect(settingsPatchSchema.safeParse({ 'tariff.minFare': 12_000 }).success).toBe(true);
+    expect(settingsPatchSchema.safeParse({ 'tariff.beyondKmFare': 4_500 }).success).toBe(true);
     expect(settingsPatchSchema.safeParse({ 'tariff.tidakAda': 1 }).success).toBe(false);
     expect(settingsPatchSchema.safeParse({ 'dispatch.mode': 'MANUAL' }).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ 'tariff.minFare': 10_000 }).success).toBe(false);
   });
 
   it.each([
-    ['tariff.minFare', -1],
-    ['tariff.minFare', 10.5],
-    ['tariff.minFare', 'sepuluh ribu'],
-    ['tariff.minFare', 1_000_000_000],
-    ['tariff.outOfZoneFactorPercent', 99],
+    ['tariff.beyondKmFare', -1],
+    ['tariff.beyondKmFare', 10.5],
+    ['tariff.beyondKmFare', 'empat ribu'],
+    ['tariff.beyondKmFare', 1_000_000_000],
     ['tariff.roundingStep', 0],
+    ['tariff.kmFares', []],
+    ['tariff.kmFares', 'tidak array'],
+    ['tariff.kmFares', [10_000, -500]],
+    ['tariff.kmFares', [10_000, 12_500.5]],
+    ['tariff.kmFares', [10_000, 'x']],
+    ['tariff.kmFares', Array.from({ length: 101 }, () => 10_000)],
     ['dispatch.windowSec', 2],
     ['service.openAt', '5:30'],
     ['service.openAt', '25:00'],
@@ -79,37 +104,57 @@ describe('settingsPatchSchema', () => {
     expect(settingsPatchSchema.safeParse({ [key]: value }).success).toBe(false);
   });
 
-  it('menerima zona waktu IANA lain, mis. WITA', () => {
+  it('menerima tabel dengan satu sampai 100 harga, dan zona waktu IANA lain (mis. WITA)', () => {
+    const hundred = Array.from({ length: 100 }, (_, i) => 10_000 + i * 500);
+
+    expect(settingsPatchSchema.safeParse({ 'tariff.kmFares': [10_000] }).success).toBe(true);
+    expect(settingsPatchSchema.safeParse({ 'tariff.kmFares': hundred }).success).toBe(true);
     expect(settingsPatchSchema.safeParse({ 'app.timezone': 'Asia/Makassar' }).success).toBe(true);
   });
 });
 
-describe('findSettingsProblems', () => {
-  it('batas zona tidak boleh di bawah jarak dasar', () => {
-    const problems = findSettingsProblems({
-      ...defaults(),
-      'tariff.baseMeters': 5_000,
-      'tariff.zoneLimitMeters': 4_000,
-    });
+describe('findSettingsProblems: tabel tarif per km', () => {
+  it('tabel yang naik atau datar masuk akal, termasuk harga sama di beberapa km', () => {
+    expect(findSettingsProblems(withFares([10_000, 10_000, 12_500, 15_000]))).toEqual([]);
+  });
+
+  it('jarak lebih jauh tidak boleh lebih murah; km yang melanggar disebut', () => {
+    const problems = findSettingsProblems(withFares([10_000, 12_500, 12_000, 15_000]));
 
     expect(problems).toEqual([
       {
-        key: 'tariff.zoneLimitMeters',
-        message: expect.stringContaining('tariff.baseMeters') as string,
+        key: 'tariff.kmFares',
+        message: expect.stringContaining('km ke-3 lebih murah dari km ke-2') as string,
       },
     ]);
   });
 
-  it('batas zona sama dengan jarak dasar masih boleh', () => {
-    expect(
-      findSettingsProblems({
-        ...defaults(),
-        'tariff.baseMeters': 4_000,
-        'tariff.zoneLimitMeters': 4_000,
-      }),
-    ).toEqual([]);
+  it('semua harga harus kelipatan roundingStep; km pertama yang melanggar disebut', () => {
+    const problems = findSettingsProblems(withFares([10_000, 12_000, 12_300]));
+
+    expect(problems).toEqual([
+      { key: 'tariff.kmFares', message: expect.stringContaining('km ke-3') as string },
+    ]);
+    expect(problems[0]?.message).toContain('500');
   });
 
+  it('kelipatan mengikuti roundingStep yang berlaku, termasuk bila ikut diubah bersamaan', () => {
+    expect(
+      findSettingsProblems(withFares([10_000, 12_300], { 'tariff.roundingStep': 100 })),
+    ).toEqual([]);
+    expect(
+      findSettingsProblems(withFares([10_000, 12_500], { 'tariff.roundingStep': 1_000 })),
+    ).toHaveLength(1);
+  });
+
+  it('melaporkan pelanggaran urutan dan kelipatan sekaligus', () => {
+    const problems = findSettingsProblems(withFares([10_000, 9_700]));
+
+    expect(problems).toHaveLength(2);
+  });
+});
+
+describe('findSettingsProblems: pengaturan lain', () => {
   it('penetapan cepat tidak boleh lebih lama dari jendela minat', () => {
     const problems = findSettingsProblems({
       ...defaults(),
@@ -133,8 +178,7 @@ describe('findSettingsProblems', () => {
   it('melaporkan semua masalah sekaligus', () => {
     const problems = findSettingsProblems({
       ...defaults(),
-      'tariff.baseMeters': 9_000,
-      'tariff.zoneLimitMeters': 1_000,
+      'tariff.kmFares': [12_000, 10_000],
       'service.openAt': '21:00',
       'service.closeAt': '21:00',
     });
@@ -148,36 +192,59 @@ describe('resolveValues', () => {
     expect(resolveValues([])).toEqual(defaults());
   });
 
-  it('memakai nilai tersimpan bila valid', () => {
-    const { values, invalidKeys } = resolveValuesReport([{ key: 'tariff.minFare', value: 12_000 }]);
+  it('memakai nilai tersimpan bila valid, termasuk tabel per km', () => {
+    const { values, invalidKeys } = resolveValuesReport([
+      { key: 'tariff.kmFares', value: [9_000, 11_000] },
+      { key: 'tariff.beyondKmFare', value: 5_000 },
+    ]);
 
-    expect(values['tariff.minFare']).toBe(12_000);
+    expect(values['tariff.kmFares']).toEqual([9_000, 11_000]);
+    expect(values['tariff.beyondKmFare']).toBe(5_000);
     expect(invalidKeys).toEqual([]);
   });
 
   it('nilai tersimpan yang rusak (diedit manual di DB) diganti nilai bawaan dan dilaporkan', () => {
     const { values, invalidKeys } = resolveValuesReport([
-      { key: 'tariff.minFare', value: 'rusak' },
+      { key: 'tariff.kmFares', value: 'rusak' },
+      { key: 'tariff.beyondKmFare', value: -1 },
       { key: 'key.sudah.dihapus', value: 1 },
     ]);
 
-    expect(values['tariff.minFare']).toBe(10_000);
-    expect(invalidKeys).toEqual(['tariff.minFare']);
+    expect(values['tariff.kmFares']).toEqual(defaults()['tariff.kmFares']);
+    expect(invalidKeys).toEqual(['tariff.kmFares', 'tariff.beyondKmFare']);
+  });
+
+  it('baris dari versi lama (tariff.minFare, dst.) diabaikan tanpa error', () => {
+    const { values, invalidKeys } = resolveValuesReport([{ key: 'tariff.minFare', value: 12_000 }]);
+
+    expect(values).toEqual(defaults());
+    expect(invalidKeys).toEqual([]);
   });
 });
 
 describe('extractChanges (riwayat dari audit log)', () => {
   it('menghasilkan nilai lama → baru hanya untuk key yang benar-benar berubah', () => {
     const data = {
-      body: { values: { 'tariff.minFare': 12_000, 'tariff.perKmFare': 2_500 } },
-      before: { 'tariff.minFare': 10_000 },
+      body: { values: { 'tariff.beyondKmFare': 4_500, 'tariff.roundingStep': 500 } },
+      before: { 'tariff.beyondKmFare': 4_000 },
     };
 
-    expect(extractChanges(data)).toEqual([{ key: 'tariff.minFare', from: 10_000, to: 12_000 }]);
+    expect(extractChanges(data)).toEqual([{ key: 'tariff.beyondKmFare', from: 4_000, to: 4_500 }]);
+  });
+
+  it('perubahan tabel per km tercatat sebagai tabel lama → tabel baru', () => {
+    const data = {
+      body: { values: { 'tariff.kmFares': [10_000, 12_000] } },
+      before: { 'tariff.kmFares': [10_000, 11_000] },
+    };
+
+    expect(extractChanges(data)).toEqual([
+      { key: 'tariff.kmFares', from: [10_000, 11_000], to: [10_000, 12_000] },
+    ]);
   });
 
   it('permintaan tanpa perubahan (tidak ada snapshot sebelum) menghasilkan daftar kosong', () => {
-    expect(extractChanges({ body: { values: { 'tariff.minFare': 10_000 } } })).toEqual([]);
+    expect(extractChanges({ body: { values: { 'tariff.beyondKmFare': 4_000 } } })).toEqual([]);
   });
 
   it.each([null, undefined, 'teks', 42, [], { body: 'x' }, { body: { values: null }, before: {} }])(

@@ -27,13 +27,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * dicek terhadap key lain yang tidak ikut dikirim.
  */
 export function findSettingsProblems(values: SettingValues): SettingsProblem[] {
-  const problems: SettingsProblem[] = [];
-  if (values['tariff.zoneLimitMeters'] < values['tariff.baseMeters']) {
-    problems.push({
-      key: 'tariff.zoneLimitMeters',
-      message: 'tidak boleh lebih kecil dari tariff.baseMeters',
-    });
-  }
+  const problems: SettingsProblem[] = [...findKmFareProblems(values)];
   if (values['dispatch.fastAssignSec'] > values['dispatch.windowSec']) {
     problems.push({
       key: 'dispatch.fastAssignSec',
@@ -45,6 +39,33 @@ export function findSettingsProblems(values: SettingValues): SettingsProblem[] {
     problems.push({
       key: 'service.closeAt',
       message: 'harus lebih akhir dari service.openAt (jam layanan dalam satu hari)',
+    });
+  }
+  return problems;
+}
+
+/**
+ * Tabel tarif per km harus masuk akal: jarak yang lebih jauh tidak boleh lebih murah, dan semua harga
+ * kelipatan `tariff.roundingStep` agar harga yang diketik OWNER persis yang dibayar customer
+ * (tidak diam-diam dibulatkan). Hanya masalah pertama tiap jenis yang dilaporkan, dengan nomor km-nya.
+ */
+function findKmFareProblems(values: SettingValues): SettingsProblem[] {
+  const fares = values['tariff.kmFares'];
+  const step = values['tariff.roundingStep'];
+  const problems: SettingsProblem[] = [];
+
+  const decreasingAt = fares.findIndex((fare, i) => i > 0 && fare < (fares[i - 1] ?? 0));
+  if (decreasingAt >= 0) {
+    problems.push({
+      key: 'tariff.kmFares',
+      message: `harga km ke-${decreasingAt + 1} lebih murah dari km ke-${decreasingAt}; jarak lebih jauh tidak boleh lebih murah`,
+    });
+  }
+  const offStepAt = fares.findIndex((fare) => fare % step !== 0);
+  if (offStepAt >= 0) {
+    problems.push({
+      key: 'tariff.kmFares',
+      message: `harga km ke-${offStepAt + 1} harus kelipatan tariff.roundingStep (${step})`,
     });
   }
   return problems;

@@ -48,17 +48,16 @@ const quoteResultSchema = z.object({
     .meta({ description: 'Tarif akhir (rupiah), sudah dibulatkan', example: 17_500 }),
   isOutOfZone: z.boolean().meta({ description: 'Jarak melewati batas zona' }),
   breakdown: z.object({
-    band: z.enum(['MINIMUM', 'STANDARD', 'OUT_OF_ZONE']),
     billableKm: z
       .number()
       .int()
-      .nullable()
-      .meta({ description: 'Km yang ditagih di atas jarak dasar (hanya pita STANDARD)' }),
+      .meta({ description: 'Km yang ditagih: jarak dibulatkan ke atas ke km penuh (minimal 1)' }),
+    source: z.enum(['TABLE', 'BEYOND_TABLE']).meta({
+      description:
+        'TABLE: harga km itu dari tabel. BEYOND_TABLE: di luar ujung tabel (ditambah tarif per km tambahan).',
+    }),
     rawFare: z.number().int().meta({ description: 'Tarif sebelum pembulatan' }),
     roundingStep: z.number().int(),
-    minFare: z.number().int(),
-    perKmFare: z.number().int(),
-    outOfZoneFactorPercent: z.number().int(),
   }),
   talangan: z
     .object({ fee: z.number().int(), limit: z.number().int() })

@@ -32,13 +32,10 @@ export class TariffService {
       fare: fare.fare,
       isOutOfZone: fare.isOutOfZone,
       breakdown: {
-        band: fare.band,
         billableKm: fare.billableKm,
+        source: fare.source,
         rawFare: fare.rawFare,
         roundingStep: config.roundingStep,
-        minFare: config.minFare,
-        perKmFare: config.perKmFare,
-        outOfZoneFactorPercent: config.outOfZoneFactorPercent,
       },
       talangan: TALANGAN_SERVICES.has(input.service) ? talangan : null,
     };

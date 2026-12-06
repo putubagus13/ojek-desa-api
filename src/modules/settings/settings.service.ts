@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { AppSetting, Prisma } from '@prisma/client';
 import { ERROR_CODES } from '../../common/constants/error-codes';
@@ -40,11 +41,9 @@ export class SettingsService {
     const values = await this.getValues();
     return {
       config: {
-        minFare: values['tariff.minFare'],
-        baseMeters: values['tariff.baseMeters'],
-        perKmFare: values['tariff.perKmFare'],
+        kmFares: values['tariff.kmFares'],
+        beyondKmFare: values['tariff.beyondKmFare'],
         zoneLimitMeters: values['tariff.zoneLimitMeters'],
-        outOfZoneFactorPercent: values['tariff.outOfZoneFactorPercent'],
         roundingStep: values['tariff.roundingStep'],
       },
       talangan: { fee: values['tariff.talanganFee'], limit: values['tariff.talanganLimit'] },
@@ -86,7 +85,9 @@ export class SettingsService {
     return this.prisma.$transaction(async (tx) => {
       const current = await this.getValues(tx);
       const sent = input.values as Partial<SettingValues>;
-      const changedKeys = SETTING_KEYS.filter((key) => key in sent && sent[key] !== current[key]);
+      const changedKeys = SETTING_KEYS.filter(
+        (key) => key in sent && !isDeepStrictEqual(sent[key], current[key]),
+      );
       if (changedKeys.length === 0) return this.list(tx);
 
       this.assertConsistent({ ...current, ...sent });

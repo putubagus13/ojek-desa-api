@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { MAX_DISTANCE_METERS } from '../../common/constants/validation.constants';
+import { defaultKmFares } from '../tariff/tariff.calculator';
 
 /** Batas atas yang masuk akal; mencegah salah ketik (mis. nol kelebihan) merusak tarif. */
 const MAX_RUPIAH = 100_000_000;
+/** Panjang maksimum tabel tarif per km. */
+export const MAX_TARIFF_KM = 100;
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -42,47 +45,37 @@ function define<S extends z.ZodType>(definition: SettingDefinition<S>): SettingD
  * butuh Kunci Dispatch (S6). Jarak disimpan dalam meter dan uang dalam rupiah bulat.
  */
 export const SETTINGS = {
-  'tariff.minFare': define({
-    schema: rupiah,
-    default: 10_000,
-    group: 'tariff',
-    unit: 'rupiah',
-    description: 'Tarif minimum (untuk jarak sampai km dasar)',
-  }),
-  'tariff.baseMeters': define({
-    schema: meters,
-    default: 3_000,
-    group: 'tariff',
-    unit: 'meter',
-    description: 'Jarak dasar yang tercakup tarif minimum',
-  }),
-  'tariff.perKmFare': define({
-    schema: rupiah,
-    default: 2_500,
+  'tariff.kmFares': define({
+    schema: z.array(rupiah).min(1).max(MAX_TARIFF_KM),
+    default: defaultKmFares(),
     group: 'tariff',
     unit: 'rupiah per km',
-    description: 'Tambahan per km (dibulatkan ke atas per km penuh) di atas jarak dasar',
+    description:
+      'Tarif tiap kilometer, berurutan: elemen pertama untuk sampai 1 km, kedua untuk di atas 1 sampai 2 km, dst. ' +
+      'Jarak dibulatkan ke atas ke km penuh. Tiap km bebas diberi harga sendiri (tidak boleh turun dari km sebelumnya).',
+  }),
+  'tariff.beyondKmFare': define({
+    schema: rupiah,
+    default: 4_000,
+    group: 'tariff',
+    unit: 'rupiah per km',
+    description: 'Tambahan per km untuk jarak di luar ujung tabel tariff.kmFares',
   }),
   'tariff.zoneLimitMeters': define({
     schema: meters,
     default: 10_000,
     group: 'tariff',
     unit: 'meter',
-    description: 'Batas zona: lebih jauh dari ini dihitung luar zona',
-  }),
-  'tariff.outOfZoneFactorPercent': define({
-    schema: intBetween(100, 1_000),
-    default: 150,
-    group: 'tariff',
-    unit: 'persen',
-    description: 'Faktor tarif luar zona dalam persen (150 = 1,5×)',
+    description:
+      'Batas zona: lebih jauh dari ini ditandai luar zona (dipakai dispatch), tidak mengubah tarif',
   }),
   'tariff.roundingStep': define({
     schema: intBetween(1, 100_000),
     default: 500,
     group: 'tariff',
     unit: 'rupiah',
-    description: 'Tarif dibulatkan ke atas ke kelipatan ini',
+    description:
+      'Semua harga tarif harus kelipatan ini, dan hasil tarif dibulatkan ke atas ke kelipatannya',
   }),
   'tariff.talanganFee': define({
     schema: rupiah,
