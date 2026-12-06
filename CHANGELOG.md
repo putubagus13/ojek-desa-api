@@ -7,6 +7,34 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+Sprint S4: driver dan bot dasar.
+
+### Added
+
+- **Driver** (FR-DRV-01..05): `GET/POST /drivers`, `GET/PATCH /drivers/:id`, `POST /drivers/:id/activate`, `POST /drivers/:id/suspend`, panel `GET /drivers/live`. Nomor WhatsApp dan plat diseragamkan; status akun lewat satu fungsi `canTransitionAccount`; suspend otomatis membuat driver OFF dan ditolak selama BUSY.
+- **Link aktivasi** (FR-DRV-02, FR-DRV-06): `POST /drivers/:id/activation-link` mengembalikan `link`, `qrCode` (PNG base64 data URL), dan `expiresAt`. Kode acak 24 byte, sekali pakai, 24 jam, disimpan sebagai hash SHA-256; penautan satu UPDATE bersyarat atomik. Membuat ulang melepas tautan Telegram yang ada.
+- **Foto driver**: `POST/GET/DELETE /drivers/:id/photo`. Jenis berkas dari isinya (JPEG, PNG, WebP), maksimal 2 MB, nama berkas dari server, dibaca lewat endpoint ber-token. `PAYLOAD_TOO_LARGE` (413) kini menjadi kode galat umum.
+- **Bot Telegram** (grammY): `/start <kode>`, `/menu`, `/bantuan`, tombol `on:<zona>`, `zn:<zona>`, `brk`, `off`. Callback dijawab lebih dulu, tombol idempoten, hanya driver `ACTIVE`. Mode `polling` (lokal) dan `POST /telegram/webhook/:secret` (secret di path dan header, dibandingkan waktu-konstan, salah → 404).
+- **Kesehatan bot** (FR-DSP-09): tiga kegagalan beruntun (jaringan, 401, 429, 5xx) mengirim `bot.health`; `/health` menampilkan `telegram.bot` (`healthy`, `degraded`, `disabled`) tanpa menggagalkan pemeriksaan.
+- **Realtime**: event `driver.status_changed`, `driver.updated`, `bot.health`. Room dipisah per peran: OWNER/ADMIN menerima semua event, COORDINATOR hanya event driver (event order memuat data customer).
+- Model `Driver`, enum `DriverAccountStatus`/`DriverWorkStatus`, `Order.driverId` (diisi dispatch di S5). CHECK database: driver READY selalu punya zona; hanya akun ACTIVE yang boleh berstatus kerja selain OFF.
+- Env baru: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_SECRET`, `UPLOAD_DIR`. Nilai kosong untuk variabel Telegram dianggap tidak diisi.
+- Kode error baru: `DRIVER_NOT_FOUND`, `DRIVER_PHONE_TAKEN`, `DRIVER_NOT_LINKED`, `DRIVER_STATUS_INVALID`, `DRIVER_BUSY`, `DRIVER_PHOTO_NOT_FOUND`, `PLATE_INVALID`, `FILE_REQUIRED`, `FILE_TYPE_INVALID`, `BOT_NOT_CONFIGURED`, `BOT_UNAVAILABLE`.
+- Dependensi: `grammy`, `qrcode` (+ `@types/qrcode`).
+
+### Changed
+
+- **Merusak (sebelum rilis ke klien):** koneksi realtime kini boleh dibuat COORDINATOR (hanya menerima event driver); sebelumnya ditolak `FORBIDDEN_ROLE`.
+- `DELETE /zones/:id` juga ditolak untuk zona yang masih dipakai driver; `details` `ZONE_IN_USE` menjadi `{ landmarkCount, orderCount, driverCount }`.
+
+### Notes
+
+- Galat di handler bot dicatat dan webhook tetap dijawab 200, supaya Telegram tidak mengirim ulang update yang sama; driver cukup menekan tombol lagi.
+- `/order` di bot, ronde dispatch, job idle, dan jam tutup menyusul (S5–S7). Endpoint untuk status akun `INACTIVE`/`ON_LEAVE` belum ada.
+- Foto driver tidak diproses ulang (EXIF/GPS tidak dihapus).
+
 ## [0.4.0] - 2026-12-07
 
 Sprint S3: customer, order, dan realtime.

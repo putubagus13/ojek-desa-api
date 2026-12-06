@@ -180,6 +180,23 @@ Mencoba realtime dari terminal (setelah login dan mengambil `accessToken`):
 node -e "require('socket.io-client').io('http://localhost:3000/realtime',{auth:{token:process.env.TOKEN}}).onAny((e,p)=>console.log(e,JSON.stringify(p)))"
 ```
 
+## Driver dan bot Telegram
+
+- **Driver** (`/drivers`): OWNER menambah dan mengubah data driver (nama, nomor WhatsApp, kendaraan, plat), mengaktifkan atau menangguhkan. OWNER dan ADMIN membaca daftar. Panel `GET /drivers/live` dibuka semua peran dashboard dan tidak memuat nomor telepon.
+- **Foto driver**: `POST /drivers/:id/photo` (multipart, field `file`; JPEG/PNG/WebP, maksimal 2 MB). Jenis berkas dicek dari isinya, nama dari klien tidak dipakai. Foto dibaca lewat `GET /drivers/:id/photo` yang butuh token (ambil sebagai blob). Berkas disimpan di `UPLOAD_DIR` (bawaan `uploads/`); folder ini berisi data pribadi dan harus ikut dibackup.
+- **Link aktivasi**: `POST /drivers/:id/activation-link` mengembalikan `link` (`https://t.me/<bot>?start=<kode>`) dan `qrCode` (PNG base64 sebagai data URL). Sekali pakai, berlaku 24 jam, dan hanya tampil di respons itu (database hanya menyimpan hash). Membuat ulang mematikan link lama dan melepas tautan Telegram yang ada.
+- **Alur akun**: `PENDING_ACTIVATION` → driver membuka link di Telegram → `LINKED` → OWNER `activate` → `ACTIVE`. Hanya driver `ACTIVE` yang bisa memakai tombol bot.
+- **Bot** (`/start`, `/menu`, `/bantuan`): tombol ON di zona, pindah zona, istirahat, dan OFF mengubah status kerja driver dan langsung muncul di panel lewat event `driver.status_changed`.
+
+### Menjalankan bot di lokal
+
+1. Buat bot **uji** lewat [@BotFather](https://t.me/BotFather) (jangan pakai bot produksi) dan salin tokennya.
+2. Isi `.env`: `TELEGRAM_BOT_TOKEN=<token>` dan `TELEGRAM_MODE=polling`. Tanpa token, API tetap jalan dan bot nonaktif.
+3. Jalankan `pnpm start:dev`. Buat driver (`POST /drivers`), minta `POST /drivers/:id/activation-link`, buka link-nya dari Telegram, lalu `POST /drivers/:id/activate`.
+4. Ketik `/menu` di chat dengan bot. `GET /health` menampilkan keadaan bot (`healthy`, `degraded`, atau `disabled`) tanpa membuat `/health` gagal.
+
+Produksi memakai `TELEGRAM_MODE=webhook` dengan `TELEGRAM_WEBHOOK_SECRET`; cara mendaftarkan webhook ada di `../ojek-desa-docs/runbook.md`.
+
 ## Pemecahan masalah
 
 - **Server uji lama masih berjalan di port 3000** (permintaan dijawab build lama, mis. `404` pada rute baru). Cek dengan `lsof -nP -iTCP:3000 -sTCP:LISTEN`, lalu hentikan proses `node dist/main` yang tersisa. Saat uji manual, jalankan dengan `PORT=3100` agar tidak bentrok.
