@@ -44,6 +44,28 @@ enum DriverWorkStatus {
   UNRESPONSIVE
 }
 
+enum DispatchMode {
+  AUTO
+  MANUAL
+}
+
+enum RoundStatus {
+  OPEN
+  CLOSED
+  EXPIRED
+  CANCELLED
+}
+
+/// Hasil penilaian satu peminat saat ronde ditutup. LOST_* menyebut kriteria pertama yang membedakannya dari pemenang.
+enum InterestResult {
+  WON
+  LOST_ZONE
+  LOST_ORDERS
+  LOST_WAIT
+  LOST_TIME
+  INELIGIBLE
+}
+
 enum ActorType {
   ADMIN
   DRIVER
@@ -206,13 +228,13 @@ model Customer {
 /// Order tidak pernah dihapus (dibatalkan lewat status). Kolom `driverId` menyusul bersama tabel Driver (S4).
 /// CHECK (fare, jarak, nomor, estimasi belanja tidak negatif) ditulis manual di migrasi.
 model Order {
-  id               String       @id @default(cuid())
-  code             String       @unique
+  id               String          @id @default(cuid())
+  code             String          @unique
   dateKey          String
   dailyNumber      Int
   service          ServiceType
-  status           OrderStatus  @default(NEW)
-  statusChangedAt  DateTime     @default(now())
+  status           OrderStatus     @default(NEW)
+  statusChangedAt  DateTime        @default(now())
   customerId       String
   pickupLandmarkId String?
   dropLandmarkId   String?
@@ -223,21 +245,22 @@ model Order {
   fare             Int
   isOutOfZone      Boolean
   estPurchase      Int?
-  prepayRequired   Boolean      @default(false)
-  prepaidConfirmed Boolean      @default(false)
+  prepayRequired   Boolean         @default(false)
+  prepaidConfirmed Boolean         @default(false)
   scheduledAt      DateTime?
   note             String?
   driverId         String?
   createdById      String
   cancelReason     String?
-  createdAt        DateTime     @default(now())
-  customer         Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  pickupLandmark   Landmark?    @relation("OrderPickup", fields: [pickupLandmarkId], references: [id], onDelete: Restrict)
-  dropLandmark     Landmark?    @relation("OrderDrop", fields: [dropLandmarkId], references: [id], onDelete: Restrict)
-  pickupZone       Zone         @relation(fields: [pickupZoneId], references: [id], onDelete: Restrict)
-  createdBy        User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  driver           Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  createdAt        DateTime        @default(now())
+  customer         Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  pickupLandmark   Landmark?       @relation("OrderPickup", fields: [pickupLandmarkId], references: [id], onDelete: Restrict)
+  dropLandmark     Landmark?       @relation("OrderDrop", fields: [dropLandmarkId], references: [id], onDelete: Restrict)
+  pickupZone       Zone            @relation(fields: [pickupZoneId], references: [id], onDelete: Restrict)
+  createdBy        User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  driver           Driver?         @relation(fields: [driverId], references: [id], onDelete: Restrict)
   events           OrderEvent[]
+  rounds           DispatchRound[]
 
   @@unique([dateKey, dailyNumber])
   @@index([status])
@@ -284,7 +307,47 @@ model Driver {
   updatedAt           DateTime            @updatedAt
   zone                Zone?               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
   orders              Order[]
+  interests           DispatchInterest[]
+  wonRounds           DispatchRound[]
 
   @@index([accountStatus, workStatus])
   @@index([zoneId])
+}
+
+/// Satu upaya mencari driver untuk satu order. Order bisa punya beberapa ronde (ronde ulang, driver batal).
+/// Satu ronde OPEN per order dijaga partial unique index di migrasi (tidak terlihat di skema ini).
+model DispatchRound {
+  id                String             @id @default(cuid())
+  orderId           String
+  mode              DispatchMode
+  status            RoundStatus        @default(OPEN)
+  /// Urutan ronde pada rangkaian pencarian yang sama: 1 = pertama, 2 = ronde ulang.
+  attempt           Int                @default(1)
+  opensAt           DateTime           @default(now())
+  closesAt          DateTime?
+  closedAt          DateTime?
+  winnerDriverId    String?
+  decidedBy         ActorType?
+  decidedByUserId   String?
+  reason            String?
+  telegramMessageId Int?
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  winner            Driver?            @relation(fields: [winnerDriverId], references: [id], onDelete: Restrict)
+  interests         DispatchInterest[]
+
+  @@index([orderId, status])
+  @@index([status, closesAt])
+}
+
+model DispatchInterest {
+  roundId     String
+  driverId    String
+  tappedAt    DateTime        @default(now())
+  zoneIdAtTap String
+  result      InterestResult?
+  round       DispatchRound   @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  driver      Driver          @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@id([roundId, driverId])
+  @@index([driverId])
 }
