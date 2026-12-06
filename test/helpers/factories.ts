@@ -80,3 +80,31 @@ export async function createUserAndLogin(
   const session = await loginAs(app, user.username, overrides.password);
   return { user, session, auth: bearer(session) };
 }
+
+/** Membuat satu zona berisi `count` patokan yang berjarak beberapa ratus meter satu sama lain. */
+export async function createLandmarks(
+  prisma: PrismaService,
+  count: number,
+  zoneCode = 'A',
+): Promise<{ id: string; name: string; lat: number; lng: number }[]> {
+  const zone = await prisma.zone.upsert({
+    where: { code: zoneCode },
+    create: { code: zoneCode, name: `Zona ${zoneCode}` },
+    update: {},
+  });
+  const created: { id: string; name: string; lat: number; lng: number }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    created.push(
+      await prisma.landmark.create({
+        data: {
+          name: `Patokan ${i + 1}`,
+          lat: -8.4 - i * 0.01,
+          lng: 115.18 + i * 0.01,
+          zoneId: zone.id,
+        },
+        select: { id: true, name: true, lat: true, lng: true },
+      }),
+    );
+  }
+  return created;
+}
