@@ -24,6 +24,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { TariffModule } from './modules/tariff/tariff.module';
 import { UsersModule } from './modules/users/users.module';
+import { ZonesModule } from './modules/zones/zones.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 const reflector = new Reflector();
@@ -64,6 +65,7 @@ const reflector = new Reflector();
     ShiftsModule,
     SettingsModule,
     TariffModule,
+    ZonesModule,
     HealthModule,
   ],
   providers: [
