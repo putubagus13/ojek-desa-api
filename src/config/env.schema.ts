@@ -22,6 +22,8 @@ const DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE = 20;
  */
 const DEFAULT_ROUTING_BASE_URL = 'https://router.project-osrm.org';
 
+const DEFAULT_UPLOAD_DIR = 'uploads';
+
 const TRUST_PROXY_PATTERN = /^(true|false|\d+)$/;
 
 /** `true`/`false`, atau jumlah proxy tepercaya di depan aplikasi (mis. `1` untuk satu reverse proxy). */
@@ -57,6 +59,8 @@ export const envSchema = z
     // ORS (OpenRouteService) ada di PRD tetapi baru dipasang bila dibutuhkan.
     ROUTING_PROVIDER: z.enum(['osrm']).default('osrm'),
     ROUTING_BASE_URL: z.url({ protocol: /^https?$/ }).default(DEFAULT_ROUTING_BASE_URL),
+    // Folder berkas unggahan (foto driver). Relatif terhadap tempat aplikasi dijalankan; di production pakai volume yang dibackup.
+    UPLOAD_DIR: z.string().min(1).default(DEFAULT_UPLOAD_DIR),
     RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),
     LOGIN_RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_LOGIN_RATE_LIMIT_PER_MINUTE),
   })

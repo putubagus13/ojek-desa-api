@@ -1,8 +1,12 @@
 // Dijalankan Jest sebelum modul aplikasi di-import. ConfigModule memvalidasi env saat
 // import, jadi nilai ini tidak bisa diset di dalam file test. process.env menang atas .env.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadLocalEnv, toTestDatabaseUrl } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
+// Berkas unggahan test tidak boleh bercampur dengan folder uploads asli.
+process.env.UPLOAD_DIR = join(tmpdir(), 'ojek-desa-test-uploads');
 // Batas laju dilonggarkan agar ratusan request test tidak terkena throttler; test throttler
 // khusus menurunkannya sendiri sebelum meng-import aplikasi.
 process.env.RATE_LIMIT_PER_MINUTE = '100000';

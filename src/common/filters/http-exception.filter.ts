@@ -31,6 +31,10 @@ const STATUS_ERRORS: Partial<Record<number, ErrorPayload>> = {
   [HttpStatus.FORBIDDEN]: { code: 'FORBIDDEN', message: 'Anda tidak punya akses' },
   [HttpStatus.NOT_FOUND]: { code: 'NOT_FOUND', message: 'Sumber daya tidak ditemukan' },
   [HttpStatus.CONFLICT]: { code: 'CONFLICT', message: 'Terjadi konflik data' },
+  [HttpStatus.PAYLOAD_TOO_LARGE]: {
+    code: 'PAYLOAD_TOO_LARGE',
+    message: 'Ukuran berkas atau data terlalu besar',
+  },
   [HttpStatus.UNPROCESSABLE_ENTITY]: {
     code: 'UNPROCESSABLE_ENTITY',
     message: 'Data tidak dapat diproses',
