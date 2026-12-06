@@ -33,6 +33,7 @@ const zoneItemSchema = z.object({
   code: z.string(),
   name: z.string(),
   neighborIds: z.array(z.string()),
+  landmarkCount: z.number().int().meta({ description: 'Jumlah patokan di zona ini' }),
 });
 
 const createZoneBodySchema = z.object({

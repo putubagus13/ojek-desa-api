@@ -84,9 +84,13 @@ export class ZonesController {
   @Roles(Role.OWNER)
   @HttpCode(HttpStatus.OK)
   @Audit('zone.delete', 'Zone')
-  @ApiOperation({ summary: 'Hapus zona', description: 'Relasi tetangganya ikut terhapus.' })
+  @ApiOperation({
+    summary: 'Hapus zona',
+    description: 'Relasi tetangganya ikut terhapus. Ditolak selama zona masih punya patokan.',
+  })
   @ApiOkResponse({ type: EmptyResponseDto })
   @ApiNotFoundResponse({ description: 'Zona tidak ada (`ZONE_NOT_FOUND`)' })
+  @ApiConflictResponse({ description: 'Zona masih punya patokan (`ZONE_IN_USE`)' })
   async remove(@Param('id') id: string): Promise<null> {
     await this.zones.remove(id);
     return null;

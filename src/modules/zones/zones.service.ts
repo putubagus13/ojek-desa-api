@@ -14,6 +14,7 @@ import { buildNeighborRows, normalizeNeighborIds } from './zones.rules';
 
 const WITH_NEIGHBORS = {
   neighbors: { select: { neighborId: true }, orderBy: { neighborId: 'asc' } },
+  _count: { select: { landmarks: true } },
 } satisfies Prisma.ZoneInclude;
 type ZoneRow = Prisma.ZoneGetPayload<{ include: typeof WITH_NEIGHBORS }>;
 
@@ -22,6 +23,7 @@ const toItem = (row: ZoneRow): ZoneItem => ({
   code: row.code,
   name: row.name,
   neighborIds: row.neighbors.map((neighbor) => neighbor.neighborId),
+  landmarkCount: row._count.landmarks,
 });
 
 const zoneNotFound = (): NotFoundException =>
@@ -29,6 +31,13 @@ const zoneNotFound = (): NotFoundException =>
 
 const codeTaken = (): ConflictException =>
   new ConflictException({ code: ERROR_CODES.ZONE_CODE_TAKEN, message: 'Kode zona sudah dipakai' });
+
+const zoneInUse = (landmarkCount: number): ConflictException =>
+  new ConflictException({
+    code: ERROR_CODES.ZONE_IN_USE,
+    message: 'Zona masih punya patokan. Pindahkan atau hapus patokannya terlebih dulu.',
+    details: { landmarkCount },
+  });
 
 const invalidNeighbors = (message: string, ids?: string[]): BadRequestException =>
   new BadRequestException({
@@ -84,11 +93,12 @@ export class ZonesService {
     }
   }
 
-  /** Menghapus zona beserta relasi tetangganya (cascade). */
+  /** Menghapus zona (relasi tetangganya ikut terhapus). Ditolak selama zona masih punya patokan. */
   async remove(id: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.zone.findUnique({ where: { id }, include: WITH_NEIGHBORS });
       if (!before) throw zoneNotFound();
+      if (before._count.landmarks > 0) throw zoneInUse(before._count.landmarks);
       this.auditContext.setBefore(toItem(before));
       await tx.zone.delete({ where: { id } });
     });
