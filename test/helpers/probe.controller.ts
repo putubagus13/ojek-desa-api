@@ -1,7 +1,10 @@
 import { Body, ConflictException, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Role } from '@prisma/client';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { Audit } from '../../src/common/decorators/audit.decorator';
+import { Public } from '../../src/common/decorators/public.decorator';
+import { Roles } from '../../src/common/decorators/roles.decorator';
 import { AuditContext } from '../../src/modules/audit/audit-context';
 
 class ProbeDto extends createZodDto(z.object({ name: z.string().min(3) })) {}
@@ -9,7 +12,9 @@ class ProbeDto extends createZodDto(z.object({ name: z.string().min(3) })) {}
 /**
  * Endpoint khusus test. Tidak ada di aplikasi sungguhan; dipasang lewat `createTestApp` untuk
  * membuktikan perilaku global (validasi, envelope, audit) tanpa menunggu modul bisnis.
+ * Publik agar bisa diuji dengan user palsu (header `x-test-user-id`), tanpa login.
  */
+@Public()
 @Controller('probe')
 export class ProbeController {
   constructor(private readonly auditContext: AuditContext) {}
@@ -41,5 +46,27 @@ export class ProbeController {
   @Post('boom')
   boom(): never {
     throw new ConflictException({ code: 'PROBE_CONFLICT', message: 'Bentrok' });
+  }
+}
+
+/** Endpoint non-publik untuk menguji guard login dan peran dengan token sungguhan. */
+@Controller('probe-roles')
+export class RoleProbeController {
+  @Get('owner')
+  @Roles(Role.OWNER)
+  ownerOnly(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('admin')
+  @Roles(Role.ADMIN, Role.OWNER)
+  adminOrOwner(): { ok: true } {
+    return { ok: true };
+  }
+
+  /** Sengaja tanpa @Roles() dan @Public(): harus ditolak untuk semua orang (fail-closed). */
+  @Get('undeclared')
+  undeclared(): { ok: true } {
+    return { ok: true };
   }
 }

@@ -1,0 +1,71 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Role, User } from '@prisma/client';
+import request from 'supertest';
+import { hashPassword } from '../../src/modules/auth/password-hash';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { httpServer } from './create-test-app';
+
+export const TEST_PASSWORD = 'Sandi-Uji-12345';
+
+interface UserOverrides {
+  username?: string;
+  name?: string;
+  role?: Role;
+  password?: string;
+  isActive?: boolean;
+  canManualDispatch?: boolean;
+}
+
+export async function createUser(
+  prisma: PrismaService,
+  overrides: UserOverrides = {},
+): Promise<User> {
+  const { password = TEST_PASSWORD, ...rest } = overrides;
+  return prisma.user.create({
+    data: {
+      username: `user-${randomUUID().slice(0, 8)}`,
+      name: 'Penguji',
+      role: Role.ADMIN,
+      ...rest,
+      passwordHash: await hashPassword(password),
+    },
+  });
+}
+
+export interface Session {
+  accessToken: string;
+  /** Nilai header `Cookie` berisi refresh token, mis. `refresh_token=abc`. */
+  cookie: string;
+  setCookie: string[];
+  body: { data: { accessToken: string; expiresIn: number; user: Record<string, unknown> } };
+}
+
+/** Mengambil pasangan `nama=nilai` refresh token dari header Set-Cookie. */
+export function refreshCookieFrom(setCookie: string[] | undefined): string {
+  const line = setCookie?.find((value) => value.startsWith('refresh_token='));
+  if (!line) throw new Error('Respons tidak menyetel cookie refresh_token');
+  return line.split(';')[0] ?? '';
+}
+
+export async function loginAs(
+  app: INestApplication,
+  username: string,
+  password = TEST_PASSWORD,
+): Promise<Session> {
+  const res = await request(httpServer(app))
+    .post('/api/v1/auth/login')
+    .send({ username, password })
+    .expect(200);
+  const setCookie = res.headers['set-cookie'] as unknown as string[];
+  const body = res.body as Session['body'];
+  return {
+    accessToken: body.data.accessToken,
+    cookie: refreshCookieFrom(setCookie),
+    setCookie,
+    body,
+  };
+}
+
+export const bearer = (session: Pick<Session, 'accessToken'>): string =>
+  `Bearer ${session.accessToken}`;
