@@ -1,5 +1,5 @@
 // Skema bertahap mengikuti PRD bagian 12. Model baru ditambahkan bersama sprint yang memakainya.
-// S0: Role, User. S1: RefreshToken, AdminShift, AuditLog. S2: ServiceType, AppSetting, Zone, Landmark.
+// S0: Role, User. S1: RefreshToken, AdminShift, AuditLog. S2: ServiceType, AppSetting, Zone, Landmark, LandmarkDistance. S3: Customer, Order, OrderEvent.
 
 generator client {
   provider = "prisma-client-js"
@@ -147,4 +147,15 @@ model LandmarkDistance {
 
   @@id([fromId, toId])
   @@index([toId])
+}
+
+/// Customer dikenali dari nomor WhatsApp yang sudah dinormalisasi (`62xxxxxxxxxx`), dibuat otomatis
+/// saat order pertama. Nomor tidak bisa diganti; tampil utuh hanya di dashboard.
+model Customer {
+  id         String   @id @default(cuid())
+  phone      String   @unique
+  name       String?
+  mustPrepay Boolean  @default(false)
+  note       String?
+  createdAt  DateTime @default(now())
 }
