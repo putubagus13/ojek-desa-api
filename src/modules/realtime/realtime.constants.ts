@@ -1,7 +1,38 @@
+import { Role } from '@prisma/client';
+import type { RealtimeEventName } from './realtime.events';
+
 export const REALTIME_NAMESPACE = '/realtime';
 
-/** Semua staf dashboard yang berhak menerima event order berada di satu room. */
-export const STAFF_ROOM = 'staff';
+/** Event order dan alert: memuat data customer, jadi hanya OWNER dan ADMIN. */
+export const ORDERS_ROOM = 'orders';
+
+/** Event panel driver: boleh dilihat semua peran dashboard, termasuk COORDINATOR. */
+export const DRIVERS_ROOM = 'drivers';
+
+export type RealtimeRoom = typeof ORDERS_ROOM | typeof DRIVERS_ROOM;
 
 /** Event sistem untuk klien: token sudah habis, sambungkan ulang dengan access token baru. */
 export const AUTH_EXPIRED_EVENT = 'auth.expired';
+
+/** Room tujuan setiap event. Bertipe `Record`, jadi event baru tidak bisa lupa ditentukan room-nya. */
+export const ROOM_OF_EVENT: Readonly<Record<RealtimeEventName, RealtimeRoom>> = {
+  'order.created': ORDERS_ROOM,
+  'order.updated': ORDERS_ROOM,
+  'order.status_changed': ORDERS_ROOM,
+  'alert.raised': ORDERS_ROOM,
+  'alert.cleared': ORDERS_ROOM,
+  'driver.status_changed': DRIVERS_ROOM,
+  'driver.updated': DRIVERS_ROOM,
+  'bot.health': ORDERS_ROOM,
+};
+
+const ROOMS_OF_ROLE: Readonly<Record<Role, readonly RealtimeRoom[]>> = {
+  OWNER: [ORDERS_ROOM, DRIVERS_ROOM],
+  ADMIN: [ORDERS_ROOM, DRIVERS_ROOM],
+  COORDINATOR: [DRIVERS_ROOM],
+};
+
+/** Room yang boleh diikuti sebuah peran; kosong berarti peran itu tidak boleh mendengarkan sama sekali. */
+export function roomsOfRole(role: Role): readonly RealtimeRoom[] {
+  return ROOMS_OF_ROLE[role] ?? [];
+}

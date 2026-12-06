@@ -1,4 +1,4 @@
-import { OrderStatus } from '@prisma/client';
+import { DriverAccountStatus, DriverWorkStatus, OrderStatus } from '@prisma/client';
 import { OrderAlertType } from '../orders/order-alert.rules';
 import { OrderCard } from '../orders/dto/orders.dto';
 
@@ -15,6 +15,25 @@ export interface AlertPayload {
   message: string;
 }
 
+export interface DriverStatusChangedPayload {
+  driverId: string;
+  workStatus: DriverWorkStatus;
+  zoneId: string | null;
+  readySince: string | null;
+  lastActivityAt: string | null;
+}
+
+/** Profil atau status akun driver berubah; panel memuat ulang baris driver ini. */
+export interface DriverUpdatedPayload {
+  driverId: string;
+  accountStatus: DriverAccountStatus;
+}
+
+export interface BotHealthPayload {
+  healthy: boolean;
+  lastError?: string;
+}
+
 /** Daftar event dan bentuk payload-nya (PRD bagian 13). Nama event adalah bagian dari kontrak API. */
 export interface RealtimeEvents {
   'order.created': OrderCard;
@@ -22,6 +41,9 @@ export interface RealtimeEvents {
   'order.status_changed': OrderStatusChangedPayload;
   'alert.raised': AlertPayload;
   'alert.cleared': AlertPayload;
+  'driver.status_changed': DriverStatusChangedPayload;
+  'driver.updated': DriverUpdatedPayload;
+  'bot.health': BotHealthPayload;
 }
 
 export type RealtimeEventName = keyof RealtimeEvents;

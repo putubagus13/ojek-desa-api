@@ -1,13 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Role } from '@prisma/client';
 import { z } from 'zod';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { loadActiveUser } from '../auth/active-user';
-
-/** Peran yang boleh mendengarkan event order: sama dengan yang boleh membaca order. */
-const ALLOWED_ROLES: readonly Role[] = [Role.OWNER, Role.ADMIN];
+import { roomsOfRole } from './realtime.constants';
 
 const handshakeAuthSchema = z.object({ token: z.string().min(1) });
 const accessPayloadSchema = z.object({ sub: z.string().min(1), exp: z.number() });
@@ -39,7 +36,7 @@ export class RealtimeAuthService {
 
     const user = await loadActiveUser(this.prisma, payload.sub);
     if (!user) return 'UNAUTHORIZED';
-    if (!ALLOWED_ROLES.includes(user.role)) return 'FORBIDDEN_ROLE';
+    if (roomsOfRole(user.role).length === 0) return 'FORBIDDEN_ROLE';
     return { user, expiresAt: new Date(payload.exp * MS_PER_SECOND) };
   }
 
