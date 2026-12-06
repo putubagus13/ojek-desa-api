@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Role, User } from '@prisma/client';
+import { Driver, DriverAccountStatus, DriverWorkStatus, Prisma, Role, User } from '@prisma/client';
 import request from 'supertest';
 import { hashPassword } from '../../src/modules/auth/password-hash';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -140,4 +140,39 @@ export async function createRoute(
   );
   await prisma.landmarkDistance.createMany({ data });
   return { landmarks, zoneId };
+}
+
+let driverSequence = 0;
+
+/** Driver langsung di database (tanpa API). Nomor dan plat dibuat unik per pemanggilan. */
+export async function createDriver(
+  prisma: PrismaService,
+  overrides: Partial<Prisma.DriverUncheckedCreateInput> & {
+    accountStatus?: DriverAccountStatus;
+    workStatus?: DriverWorkStatus;
+  } = {},
+): Promise<Driver> {
+  driverSequence += 1;
+  return prisma.driver.create({
+    data: {
+      name: `Driver ${driverSequence}`,
+      phone: `62812000${String(driverSequence).padStart(5, '0')}`,
+      vehicle: 'Honda Beat',
+      plate: `DK ${1000 + driverSequence} AB`,
+      ...overrides,
+    },
+  });
+}
+
+/** Zona dengan kode tertentu (dipakai ulang bila sudah ada). */
+export async function createZone(
+  prisma: PrismaService,
+  code = 'A',
+): Promise<{ id: string; code: string }> {
+  return prisma.zone.upsert({
+    where: { code },
+    create: { code, name: `Zona ${code}` },
+    update: {},
+    select: { id: true, code: true },
+  });
 }

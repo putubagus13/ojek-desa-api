@@ -94,10 +94,10 @@ describe('Realtime Socket.IO (e2e)', () => {
       expect(await connectRejectedWith(baseUrl, session.accessToken)).toBe('UNAUTHORIZED');
     });
 
-    it('COORDINATOR tidak berhak mendengarkan order → FORBIDDEN_ROLE', async () => {
+    it('COORDINATOR boleh tersambung (untuk panel driver)', async () => {
       const { session } = await createUserAndLogin(app, prisma, { role: Role.COORDINATOR });
 
-      expect(await connectRejectedWith(baseUrl, session.accessToken)).toBe('FORBIDDEN_ROLE');
+      await listen(session.accessToken);
     });
 
     it('OWNER dan ADMIN boleh tersambung', async () => {
