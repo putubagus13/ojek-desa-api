@@ -19,8 +19,9 @@ export class TariffController {
   @ApiOperation({
     summary: 'Hitung tarif',
     description:
-      'Menghitung tarif dari jarak dan layanan memakai pengaturan tarif terkini. Mengembalikan ' +
-      'tarif akhir, apakah luar zona, dan rincian perhitungannya.',
+      'Menghitung tarif memakai pengaturan tarif terkini. Jarak diambil dari pasangan patokan ' +
+      '(`pickupLandmarkId` + `dropLandmarkId`) atau diketik manual (`distanceMeters`) untuk titik bebas. ' +
+      'Mengembalikan tarif akhir, apakah luar zona, dan rincian perhitungannya.',
   })
   @ApiOkResponse({ type: QuoteResponseDto })
   quote(@Body() body: QuoteBodyDto): Promise<QuoteResult> {
