@@ -10,6 +10,7 @@ import { OrderActionsService } from './order-actions.service';
 import { OrderAlertScanner } from './order-alert.scanner';
 import { OrderAlertTracker } from './order-alert.tracker';
 import { OrderEditService } from './order-edit.service';
+import { OrderRatingService } from './order-rating.service';
 import { OrderRealtimeService } from './order-realtime.service';
 import { OrderReleaseService } from './order-release.service';
 import { OrderRouteResolver } from './order-route.resolver';
@@ -34,6 +35,7 @@ import { OrdersService } from './orders.service';
     OrderRouteResolver,
     OrderRealtimeService,
     OrderReleaseService,
+    OrderRatingService,
     OrderAlertTracker,
     OrderAlertScanner,
   ],

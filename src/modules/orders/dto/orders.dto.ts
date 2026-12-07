@@ -1,4 +1,5 @@
 import { OrderStatus } from '@prisma/client';
+import { MAX_RATING, MIN_RATING } from '../order-rating.rules';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { MAX_DISTANCE_METERS } from '../../../common/constants/validation.constants';
@@ -123,6 +124,15 @@ const cancelOrderBodySchema = z.strictObject({
   reason: z.string().trim().min(1).max(MAX_NOTE_LENGTH).meta({ example: 'Customer membatalkan' }),
 });
 
+const rateOrderBodySchema = z.strictObject({
+  rating: z
+    .number()
+    .int()
+    .min(MIN_RATING)
+    .max(MAX_RATING)
+    .meta({ description: 'Penilaian customer 1–5', example: 5 }),
+});
+
 const statusListSchema = z
   .string()
   .refine((value) => parseStatusList(value) !== null, {
@@ -200,6 +210,11 @@ const orderCardSchema = z.object({
 
 const orderDetailSchema = orderCardSchema.extend({
   cancelReason: z.string().nullable(),
+  rating: z
+    .number()
+    .int()
+    .nullable()
+    .meta({ description: 'Penilaian customer 1–5; null bila belum dinilai (hanya order selesai)' }),
   createdBy: z.object({ id: z.string(), name: z.string() }),
   driverPhone: z
     .string()
@@ -228,6 +243,7 @@ const orderMessagesSchema = z.array(
 export class CreateOrderBodyDto extends createZodDto(createOrderBodySchema) {}
 export class UpdateOrderBodyDto extends createZodDto(updateOrderBodySchema) {}
 export class CancelOrderBodyDto extends createZodDto(cancelOrderBodySchema) {}
+export class RateOrderBodyDto extends createZodDto(rateOrderBodySchema) {}
 export class ListOrdersQueryDto extends createZodDto(listOrdersQuerySchema) {}
 export class OrderResponseDto extends createZodDto(envelope(orderDetailSchema)) {}
 export class OrderListResponseDto extends createZodDto(paginatedEnvelope(orderCardSchema)) {}
@@ -237,6 +253,7 @@ export class OrderMessagesResponseDto extends createZodDto(envelope(orderMessage
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
 export type UpdateOrderBody = z.infer<typeof updateOrderBodySchema>;
 export type CancelOrderBody = z.infer<typeof cancelOrderBodySchema>;
+export type RateOrderBody = z.infer<typeof rateOrderBodySchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 export type OrderCard = z.infer<typeof orderCardSchema>;
 export type OrderDetail = z.infer<typeof orderDetailSchema>;

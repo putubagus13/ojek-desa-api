@@ -66,6 +66,7 @@ export function toOrderDetail(row: OrderRow, alert: CardAlert | null): OrderDeta
   return {
     ...toOrderCard(row, alert),
     cancelReason: row.cancelReason,
+    rating: row.rating,
     createdBy: row.createdBy,
     driverPhone: row.driver?.phone ?? null,
   };
@@ -73,8 +74,9 @@ export function toOrderDetail(row: OrderRow, alert: CardAlert | null): OrderDeta
 
 /** Bentuk kartu dari detail, untuk event realtime (`OrderCard`). */
 export function detailToCard(detail: OrderDetail): OrderCard {
-  const { cancelReason, createdBy, driverPhone, ...card } = detail;
+  const { cancelReason, rating, createdBy, driverPhone, ...card } = detail;
   void cancelReason;
+  void rating;
   void createdBy;
   void driverPhone;
   return card;

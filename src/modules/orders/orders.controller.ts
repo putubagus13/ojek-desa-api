@@ -19,6 +19,7 @@ import { Paginated } from '../../common/dto/pagination';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import {
   CancelOrderBodyDto,
+  RateOrderBodyDto,
   CreateOrderBodyDto,
   ListOrdersQueryDto,
   OrderCard,
@@ -33,6 +34,7 @@ import {
 } from './dto/orders.dto';
 import { OrderActionsService } from './order-actions.service';
 import { OrderEditService } from './order-edit.service';
+import { OrderRatingService } from './order-rating.service';
 import { OrdersService } from './orders.service';
 
 /**
@@ -48,6 +50,7 @@ export class OrdersController {
     private readonly orders: OrdersService,
     private readonly edits: OrderEditService,
     private readonly actions: OrderActionsService,
+    private readonly rating: OrderRatingService,
   ) {}
 
   @Get()
@@ -160,6 +163,27 @@ export class OrdersController {
   })
   confirm(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string): Promise<OrderDetail> {
     return this.actions.confirm(user, id);
+  }
+
+  @Post(':id/rating')
+  @HttpCode(200)
+  @RequireActiveShift()
+  @Audit('order.rate', 'Order')
+  @ApiOperation({
+    summary: 'Input rating customer',
+    description:
+      'Penilaian 1–5 untuk order `COMPLETED` (FR-ORD-08). Boleh dikoreksi; mengirim nilai yang sama tidak menambah riwayat. ' +
+      'Tercatat di riwayat order dan masuk laporan driver.',
+  })
+  @ApiOkResponse({ type: OrderResponseDto })
+  @ApiNotFoundResponse({ description: 'Order tidak ada (`ORDER_NOT_FOUND`)' })
+  @ApiConflictResponse({ description: 'Order belum selesai (`ORDER_STATUS_INVALID`)' })
+  rate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: RateOrderBodyDto,
+  ): Promise<OrderDetail> {
+    return this.rating.rate(user, id, body.rating);
   }
 
   @Post(':id/mark-prepaid')
