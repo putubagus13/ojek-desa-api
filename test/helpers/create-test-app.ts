@@ -6,7 +6,7 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { TELEGRAM_BOT_OPTIONS } from '../../src/modules/telegram/telegram.constants';
 import { FakeTelegram, registerFakeTelegram } from './fake-telegram';
-import { ProbeController, RoleProbeController } from './probe.controller';
+import { ElevationProbeController, ProbeController, RoleProbeController } from './probe.controller';
 
 export const FAKE_USER_HEADER = 'x-test-user-id';
 
@@ -20,7 +20,7 @@ export async function createTestApp(
 ): Promise<INestApplication> {
   const builder = Test.createTestingModule({
     imports: [AppModule],
-    controllers: [ProbeController, RoleProbeController],
+    controllers: [ProbeController, RoleProbeController, ElevationProbeController],
   });
   // Test tidak pernah boleh menyentuh jaringan Telegram: semua panggilan API dicegat dan dicatat.
   const fakeTelegram = new FakeTelegram();

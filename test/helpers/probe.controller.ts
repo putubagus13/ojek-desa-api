@@ -4,6 +4,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { Audit } from '../../src/common/decorators/audit.decorator';
 import { Public } from '../../src/common/decorators/public.decorator';
+import { RequireElevation } from '../../src/common/decorators/require-elevation.decorator';
 import { Roles } from '../../src/common/decorators/roles.decorator';
 import { AuditContext } from '../../src/modules/audit/audit-context';
 
@@ -68,5 +69,17 @@ export class RoleProbeController {
   @Get('undeclared')
   undeclared(): { ok: true } {
     return { ok: true };
+  }
+}
+
+/** Aksi yang butuh Kunci Dispatch: dipakai menguji `ElevationGuard` dan audit "elevated" tanpa modul bisnis. */
+@Controller('probe-elevated')
+export class ElevationProbeController {
+  @Post()
+  @Roles(Role.OWNER, Role.ADMIN)
+  @RequireElevation()
+  @Audit('probe.elevated', 'Probe')
+  act(@Body() body: { reason?: string }): { ok: true; reason: string | null } {
+    return { ok: true, reason: body.reason ?? null };
   }
 }
