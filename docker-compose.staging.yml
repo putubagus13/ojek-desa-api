@@ -4,8 +4,8 @@
 #   cp .env.staging.example .env.staging   # lalu isi rahasianya
 #   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
 #
-# Port API hanya dibuka ke localhost; pasang reverse proxy (TLS) di depannya. Langkah lengkap,
-# backup, dan restore ada di ../ojek-desa-docs/runbook.md.
+# Port API hanya dibuka ke localhost; yang diakses dari luar adalah dashboard (ojek-desa-web) di
+# belakang proxy TLS. Langkah lengkap, backup, dan restore ada di ../ojek-desa-docs/runbook.md.
 services:
   postgres:
     image: postgres:16-alpine
