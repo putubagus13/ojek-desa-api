@@ -5,7 +5,7 @@ Dibangun dengan NestJS + TypeScript (strict), Prisma + PostgreSQL, dan Redis.
 
 - Kebutuhan produk: [`../ojek-desa-docs/PRD.md`](../ojek-desa-docs/PRD.md)
 - Aturan kode: [`CLAUDE.md`](CLAUDE.md) dan [`../CLAUDE.md`](../CLAUDE.md)
-- Status: Sprint **S2** selesai (data master, tarif, pengaturan). Berikutnya S3 (customer dan order).
+- Status: versi **0.8.0**, Sprint **S0–S7** selesai (auth, data master, order, bot driver, dispatch otomatis dan manual, laporan, operasional). Berikutnya: frontend dan rilis produksi.
 
 ## Prasyarat
 
@@ -237,6 +237,37 @@ Cadangan bila bot bermasalah (FR-DSP-04..10). Memilih driver sendiri adalah aksi
 Semua aksi manual wajib `reason` (3–200 karakter), tercatat di audit log (`elevated: true`), dan memakai `assignDriver()` yang sama dengan dispatch otomatis. Mode global hanya default dan banner: tidak berpindah sendiri saat bot bermasalah, dan dispatch otomatis tetap bisa dipakai.
 
 **Lupa PIN / kunci terkunci:** lihat bagian "Kunci Dispatch" di `../ojek-desa-docs/runbook.md`.
+
+## Pekerjaan terjadwal, rating, dan laporan
+
+- **Order terjadwal** (FR-ORD-10): order `CONFIRMED` ber-`scheduledAt` dibuka sendiri ke dispatch otomatis `dispatch.scheduledLeadMin` menit sebelum jemput (jendela minat `dispatch.scheduledWindowMin`). Dipindai tiap 30 detik; posting grup yang gagal dicoba lagi setelah 5 menit.
+- **Cek idle** (FR-DRV-07): driver `READY` yang diam `driver.idleCheckMin` menit ditanya lewat DM; tanpa jawaban dalam `driver.idleAnswerMin` menit menjadi `UNRESPONSIVE`.
+- **Jam layanan** (FR-DRV-08): `service.openAt`–`service.closeAt` menurut `app.timezone`. Pengingat 15 menit sebelum tutup, lalu driver `READY`/`BREAK`/`UNRESPONSIVE` otomatis `OFF`; **ON** di luar jam ditolak bot. Job harian diklaim lewat tabel `JobRun` sehingga tidak ganda.
+- **Rating** (FR-ORD-08): `POST /orders/:id/rating` `{ rating: 1..5 }` pada order selesai; boleh dikoreksi.
+- **Laporan** (FR-RPT-01..03, OWNER/ADMIN): `GET /reports/daily?date=`, `GET /reports/drivers?from&to`, `GET /reports/shifts?from&to`. Tanggal `YYYY-MM-DD` menurut `app.timezone`; rentang bawaan 7 hari terakhir, maksimal 93 hari. Batas "konfirmasi lambat" di laporan shift: `report.slowConfirmMin`.
+
+Semua pemindai berkala (`@Interval`) berjalan di dalam proses API dan mencatat galat ke log tanpa menghentikan aplikasi.
+
+## Deploy staging dan backup
+
+Staging memakai satu mesin Docker; hosting final belum diputuskan. Langkah lengkap, pendaftaran webhook, dan panduan uji ada di `../ojek-desa-docs/runbook.md`.
+
+```bash
+cp .env.staging.example .env.staging     # isi JWT_ACCESS_SECRET, POSTGRES_PASSWORD, token bot, dll.
+docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+docker compose -f docker-compose.staging.yml --env-file .env.staging run --rm migrate pnpm prisma db seed   # sekali, akun OWNER
+curl http://127.0.0.1:3000/health
+```
+
+`migrate` menjalankan `prisma migrate deploy` sebelum API start. Port API hanya terbuka di `127.0.0.1`; pasang reverse proxy (TLS) di depannya dan isi `TRUST_PROXY=1`.
+
+Backup harian (NFR-08): `scripts/backup.sh` membuat `pg_dump` dan arsip folder unggahan di `BACKUP_DIR`, menyimpan 14 hari. Jadwalkan dari cron host:
+
+```cron
+0 2 * * * cd /opt/ojek-desa/ojek-desa-api && docker compose -f docker-compose.staging.yml --env-file .env.staging run --rm backup
+```
+
+Pulihkan dengan `CONFIRM_RESTORE=yes docker compose -f docker-compose.staging.yml --env-file .env.staging run --rm restore /backups/<berkas>.dump` (menimpa database).
 
 ## Pemecahan masalah
 

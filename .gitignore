@@ -8,14 +8,16 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.staging.example
 
 # OS / editor
 .DS_Store
 .idea/
 .vscode/
 
-# berkas unggahan (data pribadi)
+# berkas unggahan (data pribadi) dan backup database
 uploads/
+backups/
 
 # logs
 *.log

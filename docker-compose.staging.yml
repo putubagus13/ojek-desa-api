@@ -1,0 +1,110 @@
+# Staging/produksi kecil dengan satu mesin Docker. Beda dengan docker-compose.yml (hanya dependensi
+# untuk development): berkas ini ikut menjalankan API dan migrasi.
+#
+#   cp .env.staging.example .env.staging   # lalu isi rahasianya
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#
+# Port API hanya dibuka ke localhost; pasang reverse proxy (TLS) di depannya. Langkah lengkap,
+# backup, dan restore ada di ../ojek-desa-docs/runbook.md.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ojek}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env.staging}
+      POSTGRES_DB: ${POSTGRES_DB:-ojek_desa}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    env_file: .env.staging
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ojek}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ojek_desa}
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    env_file: .env.staging
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ojek}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ojek_desa}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '127.0.0.1:${API_PORT:-3000}:3000'
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Dijalankan sekali per panggilan, dijadwalkan dari cron host (lihat runbook):
+  #   docker compose -f docker-compose.staging.yml --env-file .env.staging run --rm backup
+  backup:
+    image: postgres:16-alpine
+    profiles: ['tools']
+    entrypoint: ['sh', '/scripts/backup.sh']
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-ojek}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-ojek_desa}
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./scripts:/scripts:ro
+      - uploads:/data/uploads:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Pemulihan database: CONFIRM_RESTORE=yes docker compose ... run --rm restore /backups/<berkas>.dump
+  restore:
+    image: postgres:16-alpine
+    profiles: ['tools']
+    entrypoint: ['sh', '/scripts/restore.sh']
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-ojek}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-ojek_desa}
+      CONFIRM_RESTORE: ${CONFIRM_RESTORE:-}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  redis-data:
+  uploads:

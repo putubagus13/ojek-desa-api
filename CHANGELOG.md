@@ -7,6 +7,37 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+Sprint S7: pengerasan, laporan, dan persiapan rilis.
+
+### Added
+
+- **Rating customer** (FR-ORD-08): `POST /orders/:id/rating` `{ rating: 1..5 }` untuk order `COMPLETED` (admin bershift). Boleh dikoreksi; nilai sama tidak menambah riwayat, perubahan tercatat (`Rating diubah A → B`) dan masuk audit. `rating` tampil di detail order, bukan di kartu.
+- **Order terjadwal** (FR-ORD-10): order `CONFIRMED` dengan `scheduledAt` otomatis dibuka ke dispatch otomatis `dispatch.scheduledLeadMin` menit sebelum jemput (bawaan 60), dipindai tiap 30 detik. Jendela minatnya memakai `dispatch.scheduledWindowMin` (bawaan 30 menit) dan ronde ulang mewarisinya. Posting yang gagal dicoba lagi setelah 5 menit. Order wajib transfer yang belum dibayar tidak dibuka.
+- **Job idle** (FR-DRV-07): driver `READY` yang tak beraktivitas `driver.idleCheckMin` menit ditanya lewat DM (tombol **Ya, masih standby** / **OFF**); tanpa jawaban dalam `driver.idleAnswerMin` menit status menjadi `UNRESPONSIVE`. Aktivitas apa pun setelah ditanya dihitung sebagai jawaban.
+- **Jam tutup layanan** (FR-DRV-08): pengingat 15 menit sebelum `service.closeAt` ke semua driver yang tidak `OFF` (driver `BUSY` diminta menyelesaikan order dulu), lalu driver `READY`/`BREAK`/`UNRESPONSIVE` otomatis `OFF` saat tutup (driver `BUSY` tidak disentuh). Menekan **ON** di luar `service.openAt`–`service.closeAt` ditolak dengan jam bukanya. Driver yang selesai mengantar setelah tutup menjadi `OFF`, bukan `READY`.
+- **Laporan** (FR-RPT-01..03, OWNER dan ADMIN): `GET /reports/daily?date=`, `GET /reports/drivers?from&to`, dan `GET /reports/shifts?from&to`. Tanggal menurut `app.timezone`; bawaan hari ini (harian) dan 7 hari terakhir (rentang); rentang terbalik atau lebih dari 93 hari ditolak (`REPORT_RANGE_INVALID`). Laporan driver memuat order selesai, pembatalan oleh driver, rating, jumlah dan kecepatan AMBIL; laporan shift memuat order dibuat, rata-rata waktu konfirmasi, dan konfirmasi lambat (order wajib transfer tidak dihitung).
+- **Pengaturan baru**: `dispatch.scheduledLeadMin` (1–1440, bawaan 60) dan `report.slowConfirmMin` (1–240, bawaan 5; grup `report`). Total 20 pengaturan.
+- **`JobRun`** (`name`, `dayKey`): klaim harian atomik (`createMany skipDuplicates`) agar job harian seperti pengingat tutup hanya jalan sekali walau ada lebih dari satu instance.
+- Kolom `Order.rating` (CHECK 1–5) dan `Driver.idleAskedAt`.
+- **Operasional**: `Dockerfile` multi-stage (target `migrate` dan `runtime`, user non-root, healthcheck `/health`), `docker-compose.staging.yml` (Postgres, Redis, migrasi, API; layanan `backup` dan `restore` pada profil `tools`), `.env.staging.example`, `scripts/backup.sh` (pg_dump + arsip unggahan, retensi 14 hari) dan `scripts/restore.sh` (wajib `CONFIRM_RESTORE=yes`).
+- E2E alur utama (login → shift → order → dispatch → status → selesai → rating → laporan) untuk jalur otomatis dan manual dengan Kunci Dispatch.
+- Kode error baru: `REPORT_RANGE_INVALID`.
+
+### Changed
+
+- Driver yang dilepas (selesai, dibatalkan, order dibatalkan admin) kini kembali `READY` hanya bila punya zona **dan** layanan sedang buka; selain itu `OFF` (`releasedState`).
+- `GET /orders/:id` memuat `rating`.
+
+### Notes
+
+- Order terjadwal yang ditetapkan jauh sebelum jemput membuat driver `BUSY` lebih awal dari jemput (batasan PRD; penetapan tetap lewat `assignDriver()` yang sama).
+- `lateMinutes` pada laporan shift selalu 0 sampai jadwal shift (FR-SHF-06) dibuat.
+- Tombol "ada kendala" di bot tidak termasuk S7.
+- Image Docker belum dibangun dan dijalankan di mesin lain; skrip backup/restore sudah diuji terhadap Postgres 16.
+- Hosting final belum diputuskan; staging hanya lewat Docker Compose dan runbook.
+
 ## [0.7.0] - 2026-12-07
 
 Sprint S6: dispatch manual dan Kunci Dispatch.
