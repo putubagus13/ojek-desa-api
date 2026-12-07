@@ -22,10 +22,14 @@ interface HistoryBody {
 describe('Tarif per kilometer (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  useE2eApp((context) => {
-    app = context.app;
-    prisma = context.prisma;
-  });
+  // Tes ini menghitung baris AppSetting, jadi jam layanan 24 jam bawaan helper tidak boleh disisipkan.
+  useE2eApp(
+    (context) => {
+      app = context.app;
+      prisma = context.prisma;
+    },
+    { defaultServiceHours: true },
+  );
 
   const api = (): ReturnType<typeof request> => request(httpServer(app));
   const owner = async (): Promise<string> =>
