@@ -1,4 +1,5 @@
-import { ServiceType } from '@prisma/client';
+import { OrderStatus, ServiceType } from '@prisma/client';
+import { OrderMessageItem } from './dto/orders.dto';
 import { formatDailyNumber } from './order-code';
 
 /** Nama layanan di teks ke customer. Nama resmi produk masih Q1 di PRD; ubah di sini bila sudah ditetapkan. */
@@ -90,4 +91,51 @@ export function searchingDriverMessage(input: OrderMessageInput): string {
 
 export function thanksMessage(input: OrderMessageInput): string {
   return `Terima kasih ${greeting(input.customerName)} sudah memakai ${BRAND_NAME}. Pesanan ${formatDailyNumber(input.dailyNumber)} sudah selesai. Kritik dan saran kami tunggu ya.`;
+}
+
+export interface OrderMessagesInput extends OrderMessageInput {
+  driver: { name: string; vehicle: string; plate: string } | null;
+  /** Sudah pernah ada penetapan lain sebelum driver yang sekarang. */
+  driverReplaced: boolean;
+}
+
+type Driver = NonNullable<OrderMessagesInput['driver']>;
+
+const driverLine = ({ name, vehicle, plate }: Driver): string => `${name}, ${vehicle} (${plate})`;
+
+export function driverInfoMessage(input: OrderMessageInput, driver: Driver): string {
+  return `Halo ${greeting(input.customerName)}, pesanan ${BRAND_NAME} ${formatDailyNumber(input.dailyNumber)} sudah mendapat driver.\nDriver: ${driverLine(driver)}`;
+}
+
+export function driverChangedMessage(input: OrderMessageInput, driver: Driver): string {
+  return `Mohon maaf ${greeting(input.customerName)}, driver pesanan ${BRAND_NAME} ${formatDailyNumber(input.dailyNumber)} kami diganti.\nDriver pengganti: ${driverLine(driver)}`;
+}
+
+/** Kabar tentang driver; hanya selama order dipegang driver. */
+function driverMessages(status: OrderStatus, input: OrderMessagesInput): OrderMessageItem[] {
+  const { driver, driverReplaced } = input;
+  if (!driver || !['ASSIGNED', 'HEADING_PICKUP', 'ON_TRIP'].includes(status)) return [];
+  // Di perjalanan, customer sudah bersama driver penggantinya.
+  if (driverReplaced && status !== 'ON_TRIP') {
+    const text = driverChangedMessage(input, driver);
+    return [{ type: 'DRIVER_CHANGED', title: 'Driver diganti', text }];
+  }
+  return [{ type: 'DRIVER_INFO', title: 'Info driver', text: driverInfoMessage(input, driver) }];
+}
+
+/** Teks siap salin yang relevan untuk status order saat ini (FR-ORD-07). */
+export function orderMessages(status: OrderStatus, input: OrderMessagesInput): OrderMessageItem[] {
+  const messages: OrderMessageItem[] = [];
+  if (status === 'NEW' || status === 'CONFIRMED') {
+    const text = confirmationMessage(input);
+    messages.push({ type: 'CONFIRMATION', title: 'Konfirmasi tarif', text });
+  }
+  if (status === 'CONFIRMED' || status === 'WAITING_DRIVER') {
+    const text = searchingDriverMessage(input);
+    messages.push({ type: 'SEARCHING_DRIVER', title: 'Mencari driver', text });
+  }
+  if (status === 'COMPLETED') {
+    messages.push({ type: 'THANKS', title: 'Terima kasih', text: thanksMessage(input) });
+  }
+  return [...messages, ...driverMessages(status, input)];
 }

@@ -4,6 +4,7 @@ import {
   formatKm,
   formatLocalDateTime,
   formatRupiah,
+  orderMessages,
   searchingDriverMessage,
   thanksMessage,
 } from './order-messages';
@@ -136,5 +137,56 @@ describe('searchingDriverMessage dan thanksMessage', () => {
 
   it('tanpa nama tetap sopan', () => {
     expect(thanksMessage({ ...base, customerName: null })).toContain('Terima kasih Kak');
+  });
+});
+
+describe('orderMessages (FR-ORD-07)', () => {
+  const driver = { name: 'Budi Santoso', vehicle: 'Honda Beat hitam', plate: 'BE 1234 AB' };
+  const withDriver = { ...base, driver, driverReplaced: false };
+  const types = (status: Parameters<typeof orderMessages>[0], input = withDriver): string[] =>
+    orderMessages(status, input).map((message) => message.type);
+
+  it('memberi info driver selama order dipegang driver', () => {
+    expect(types('ASSIGNED')).toEqual(['DRIVER_INFO']);
+    expect(types('HEADING_PICKUP')).toEqual(['DRIVER_INFO']);
+    expect(types('ON_TRIP')).toEqual(['DRIVER_INFO']);
+  });
+
+  it('memberi teks driver diganti bila penetapan sebelumnya batal', () => {
+    const replaced = { ...withDriver, driverReplaced: true };
+
+    expect(types('ASSIGNED', replaced)).toEqual(['DRIVER_CHANGED']);
+    expect(types('HEADING_PICKUP', replaced)).toEqual(['DRIVER_CHANGED']);
+    // Sudah di perjalanan: kabar pergantian tidak relevan lagi.
+    expect(types('ON_TRIP', replaced)).toEqual(['DRIVER_INFO']);
+  });
+
+  it('tanpa driver tidak ada teks driver', () => {
+    expect(orderMessages('ASSIGNED', { ...base, driver: null, driverReplaced: false })).toEqual([]);
+  });
+
+  it('info dan penggantian menyebut nama, motor, dan plat, tanpa nomor telepon', () => {
+    for (const driverReplaced of [false, true]) {
+      const [message] = orderMessages('ASSIGNED', { ...withDriver, driverReplaced });
+      const text = message?.text ?? '';
+
+      expect(text).toContain('#027');
+      expect(text).toContain('Kak Sari');
+      expect(text).toContain('Budi Santoso');
+      expect(text).toContain('Honda Beat hitam');
+      expect(text).toContain('BE 1234 AB');
+      expect(text).not.toMatch(/\d{9,}/);
+    }
+    expect(orderMessages('ASSIGNED', { ...withDriver, driverReplaced: true })[0]?.text).toMatch(
+      /diganti/,
+    );
+  });
+
+  it('status lain tidak berubah', () => {
+    expect(types('NEW')).toEqual(['CONFIRMATION']);
+    expect(types('CONFIRMED')).toEqual(['CONFIRMATION', 'SEARCHING_DRIVER']);
+    expect(types('WAITING_DRIVER')).toEqual(['SEARCHING_DRIVER']);
+    expect(types('COMPLETED')).toEqual(['THANKS']);
+    expect(types('CANCELLED')).toEqual([]);
   });
 });

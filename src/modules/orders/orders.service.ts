@@ -22,12 +22,7 @@ import { OrderRow, ORDER_INCLUDE, alertSource, toOrderCard, toOrderDetail } from
 import { recordAdminEvent } from './order-events';
 import { findOrderRow } from './order-lookup';
 import { parseSchedule } from './order-schedule.parser';
-import {
-  OrderMessageInput,
-  confirmationMessage,
-  searchingDriverMessage,
-  thanksMessage,
-} from './order-messages';
+import { orderMessages } from './order-messages';
 import { CardAlert, cardAlert } from './order-alert.rules';
 import { dateToDateKey, parseStatusList } from './order-query.rules';
 import { OrderRealtimeService } from './order-realtime.service';
@@ -159,7 +154,10 @@ export class OrdersService {
   async messages(id: string): Promise<OrderMessageItem[]> {
     const order = await this.findRow(id);
     const settings = await this.settings.getValues();
-    const input: OrderMessageInput = {
+    const assignments = await this.prisma.orderEvent.count({
+      where: { orderId: id, toStatus: 'ASSIGNED', NOT: { fromStatus: 'ASSIGNED' } },
+    });
+    return orderMessages(order.status, {
       dailyNumber: order.dailyNumber,
       service: order.service,
       customerName: order.customer.name,
@@ -173,27 +171,9 @@ export class OrdersService {
         ? { fee: settings['tariff.talanganFee'], limit: settings['tariff.talanganLimit'] }
         : null,
       timeZone: settings['app.timezone'],
-    };
-
-    const messages: OrderMessageItem[] = [];
-    if (order.status === 'NEW' || order.status === 'CONFIRMED') {
-      messages.push({
-        type: 'CONFIRMATION',
-        title: 'Konfirmasi tarif',
-        text: confirmationMessage(input),
-      });
-    }
-    if (order.status === 'CONFIRMED' || order.status === 'WAITING_DRIVER') {
-      messages.push({
-        type: 'SEARCHING_DRIVER',
-        title: 'Mencari driver',
-        text: searchingDriverMessage(input),
-      });
-    }
-    if (order.status === 'COMPLETED') {
-      messages.push({ type: 'THANKS', title: 'Terima kasih', text: thanksMessage(input) });
-    }
-    return messages;
+      driver: order.driver,
+      driverReplaced: assignments > 1,
+    });
   }
 
   /** Bagian transaksi pembuatan order: nomor harian, customer, order, dan event pertama. */

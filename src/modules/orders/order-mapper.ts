@@ -6,7 +6,7 @@ import { CardAlert, isNoDriver } from './order-alert.rules';
 export const ORDER_INCLUDE = {
   customer: { select: { id: true, name: true, phone: true } },
   createdBy: { select: { id: true, name: true } },
-  driver: { select: { id: true, name: true, plate: true, phone: true } },
+  driver: { select: { id: true, name: true, plate: true, vehicle: true, phone: true } },
   /** Ronde terakhir: menentukan ronde yang sedang berjalan dan apakah dispatch sudah menyerah. */
   rounds: {
     orderBy: { opensAt: 'desc' },

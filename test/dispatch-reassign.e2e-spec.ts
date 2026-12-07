@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Driver } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { httpServer } from './helpers/create-test-app';
 import { ManualFixture, manualCall, readyDriver, setupManual } from './helpers/dispatch-fixtures';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
 import { createDriver, setOrderStatus } from './helpers/factories';
@@ -56,6 +57,29 @@ describe('Dispatch manual: ganti driver dan status atas nama driver (e2e)', () =
   }
 
   describe('POST /orders/:id/reassign', () => {
+    it('teks siap salin beralih dari info driver ke driver diganti (FR-ORD-07)', async () => {
+      const { m } = await held();
+      const next = await readyDriver(prisma, m.fix.zones.B, { name: 'Pengganti' });
+      const messages = async (): Promise<{ type: string; text: string }[]> => {
+        const res = await request(httpServer(app))
+          .get(`/api/v1/orders/${m.fix.orderId}/messages`)
+          .set('Authorization', m.admin.auth)
+          .expect(200);
+        return (res.body as { data: { type: string; text: string }[] }).data;
+      };
+      expect(await messages()).toMatchObject([{ type: 'DRIVER_INFO' }]);
+
+      await manualCall(app, m.admin, m.fix.orderId, 'reassign', {
+        driverId: next.id,
+        reason: REASON,
+      }).expect(200);
+
+      const [changed] = await messages();
+      expect(changed?.type).toBe('DRIVER_CHANGED');
+      expect(changed?.text).toContain('Pengganti');
+      expect(changed?.text).toContain(next.plate);
+    });
+
     it('memindahkan order ke driver baru: ASSIGNED, driver lama READY lagi, keduanya diberi tahu, riwayat dua langkah, audit elevated', async () => {
       const { m, holder } = await held();
       const next = await readyDriver(prisma, m.fix.zones.B, { name: 'Pengganti' });

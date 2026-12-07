@@ -234,7 +234,7 @@ const orderEventSchema = z.object({
 
 const orderMessagesSchema = z.array(
   z.object({
-    type: z.enum(['CONFIRMATION', 'SEARCHING_DRIVER', 'THANKS']),
+    type: z.enum(['CONFIRMATION', 'SEARCHING_DRIVER', 'DRIVER_INFO', 'DRIVER_CHANGED', 'THANKS']),
     title: z.string().meta({ example: 'Konfirmasi tarif' }),
     text: z.string().meta({ description: 'Siap disalin ke WhatsApp' }),
   }),

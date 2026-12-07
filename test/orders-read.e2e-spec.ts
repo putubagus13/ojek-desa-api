@@ -227,7 +227,7 @@ describe('Order: baca, riwayat, dan teks siap salin (e2e)', () => {
       expect(await typesAt(fx, id, 'NEW')).toEqual(['CONFIRMATION']);
       expect(await typesAt(fx, id, 'CONFIRMED')).toEqual(['CONFIRMATION', 'SEARCHING_DRIVER']);
       expect(await typesAt(fx, id, 'WAITING_DRIVER')).toEqual(['SEARCHING_DRIVER']);
-      expect(await typesAt(fx, id, 'ASSIGNED')).toEqual([]);
+      expect(await typesAt(fx, id, 'ASSIGNED')).toEqual(['DRIVER_INFO']);
       expect(await typesAt(fx, id, 'COMPLETED')).toEqual(['THANKS']);
       expect(await typesAt(fx, id, 'CANCELLED')).toEqual([]);
     });

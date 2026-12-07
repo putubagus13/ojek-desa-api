@@ -7,6 +7,10 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+### Added
+
+- `GET /orders/:id/messages` kini juga memberi teks **Info driver** (`DRIVER_INFO`) dan **Driver diganti** (`DRIVER_CHANGED`) (FR-ORD-07).
+
 ## [0.8.0] - 2026-12-07
 
 Sprint S7: pengerasan, laporan, dan persiapan rilis.
