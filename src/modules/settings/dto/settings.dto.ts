@@ -12,7 +12,7 @@ const settingItemSchema = z.object({
   value: z.unknown().meta({ description: 'Nilai yang berlaku sekarang' }),
   default: z.unknown().meta({ description: 'Nilai bawaan dari sistem' }),
   isDefault: z.boolean().meta({ description: 'true bila belum pernah diubah OWNER' }),
-  group: z.enum(['tariff', 'dispatch', 'auth', 'alert', 'driver', 'service', 'app']),
+  group: z.enum(['tariff', 'dispatch', 'auth', 'alert', 'driver', 'service', 'report', 'app']),
   description: z.string(),
   unit: z.string().nullable().meta({ example: 'rupiah' }),
   updatedAt: z.iso.datetime().nullable(),

@@ -59,6 +59,7 @@ describe('SETTINGS (registry)', () => {
       'dispatch.windowSec': 30,
       'dispatch.fastAssignSec': 10,
       'dispatch.scheduledWindowMin': 30,
+      'dispatch.scheduledLeadMin': 60,
       'dispatch.minReadyForOutOfZone': 2,
       'auth.elevationMinutes': 10,
       'alert.notHeadingMin': 5,
@@ -67,6 +68,7 @@ describe('SETTINGS (registry)', () => {
       'driver.idleAnswerMin': 10,
       'service.openAt': '05:30',
       'service.closeAt': '21:00',
+      'report.slowConfirmMin': 5,
       'app.timezone': 'Asia/Jakarta',
     });
   });

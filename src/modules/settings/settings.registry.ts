@@ -24,7 +24,8 @@ const clockTime = z.string().regex(HH_MM, 'harus berformat HH:mm, mis. 05:30');
 const timeZone = z.string().refine(isValidTimeZone, 'zona waktu IANA tidak dikenal');
 const intBetween = (min: number, max: number): z.ZodNumber => z.number().int().min(min).max(max);
 
-type SettingGroup = 'tariff' | 'dispatch' | 'auth' | 'alert' | 'driver' | 'service' | 'app';
+type SettingGroup =
+  'tariff' | 'dispatch' | 'auth' | 'alert' | 'driver' | 'service' | 'report' | 'app';
 
 interface SettingDefinition<S extends z.ZodType> {
   schema: S;
@@ -112,6 +113,13 @@ export const SETTINGS = {
     unit: 'menit',
     description: 'Jendela minat untuk order terjadwal',
   }),
+  'dispatch.scheduledLeadMin': define({
+    schema: intBetween(1, 1_440),
+    default: 60,
+    group: 'dispatch',
+    unit: 'menit',
+    description: 'Dispatch otomatis order terjadwal dibuka sekian menit sebelum waktu jemput',
+  }),
   'dispatch.minReadyForOutOfZone': define({
     schema: intBetween(0, 50),
     default: 2,
@@ -165,6 +173,14 @@ export const SETTINGS = {
     default: '21:00',
     group: 'service',
     description: 'Jam layanan tutup (zona waktu aplikasi)',
+  }),
+  'report.slowConfirmMin': define({
+    schema: intBetween(1, 240),
+    default: 5,
+    group: 'report',
+    unit: 'menit',
+    description:
+      'Order dikonfirmasi lebih lama dari ini setelah dibuat dihitung terlambat di laporan shift',
   }),
   'app.timezone': define({
     schema: timeZone,
