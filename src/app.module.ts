@@ -25,6 +25,7 @@ import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { LandmarksModule } from './modules/landmarks/landmarks.module';
 import { QueueModule } from './modules/queue/queue.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { TariffModule } from './modules/tariff/tariff.module';
@@ -75,6 +76,7 @@ const reflector = new Reflector();
     UsersModule,
     ShiftsModule,
     SettingsModule,
+    ReportsModule,
     TelegramModule,
     TariffModule,
     ZonesModule,
