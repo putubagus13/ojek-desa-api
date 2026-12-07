@@ -10,6 +10,7 @@ import { buildDispatchCallback } from './dispatch-callback';
 import {
   groupAssignedMessage,
   groupExpiredMessage,
+  groupManualAssignedMessage,
   loserDm,
   reminderDm,
   roundPostMessage,
@@ -19,6 +20,17 @@ import { KeyboardButton, orderKeyboard } from './dispatch.keyboards';
 import { CloseOutcome, OpenedRound } from './dispatch.types';
 
 type Assigned = Extract<CloseOutcome, { type: 'ASSIGNED' }>;
+
+export interface ManualAssigned {
+  orderId: string;
+  dailyNumber: number;
+  driver: { id: string; name: string; plate: string; telegramUserId: bigint | null };
+  /** Pesan grup dari ronde otomatis yang diambil alih; `null` bila tidak ada. */
+  groupMessageId: number | null;
+  /** Status order sebelum aksi (untuk `order.status_changed`). */
+  from: Parameters<OrderRealtimeService['updated']>[1]['from'];
+  actor: { id: string; name: string };
+}
 type Expired = Extract<CloseOutcome, { type: 'EXPIRED' }>;
 
 const NO_KEYBOARD = {
@@ -149,6 +161,48 @@ export class DispatchNotifier {
     await this.publishOrder(outcome.orderId, 'WAITING_DRIVER');
   }
 
+  /**
+   * Setelah penetapan manual (assign/take-over): ubah pesan grup ronde yang diambil alih (bila ada), kirim DM rinci
+   * ke driver terpilih, lalu kabari dashboard.
+   */
+  async afterManualAssigned(input: ManualAssigned): Promise<void> {
+    const groupId = this.telegram.orderGroupId;
+    if (groupId !== null && input.groupMessageId !== null) {
+      await this.telegram.editMessage(
+        groupId,
+        input.groupMessageId,
+        groupManualAssignedMessage(input.dailyNumber, input.driver.name, input.driver.plate),
+        NO_KEYBOARD,
+      );
+    }
+    await this.sendDriverView(input.orderId, input.driver.telegramUserId);
+    this.realtime.emit('dispatch.assigned', {
+      orderId: input.orderId,
+      driverId: input.driver.id,
+      decidedBy: 'ADMIN',
+    });
+    await this.publishDriver(input.driver.id);
+    await this.publishOrder(input.orderId, input.from, input.actor);
+  }
+
+  /** Mengirim tampilan order terkini (teks dan tombol langkah berikutnya) ke DM seorang driver. */
+  async sendDriverView(
+    orderId: string,
+    telegramUserId: bigint | null,
+    prefix?: string,
+  ): Promise<void> {
+    if (telegramUserId === null) return;
+    const view = await this.driverOrderView(orderId);
+    if (!view) return;
+    await this.telegram.sendMessage(
+      telegramUserId,
+      prefix ? `${prefix}\n\n${view.text}` : view.text,
+      {
+        reply_markup: view.keyboard,
+      },
+    );
+  }
+
   /** Ronde ulang: DM ke driver teratas agar tahu ada order yang belum diambil. */
   async remind(dailyNumber: number, telegramUserIds: bigint[]): Promise<void> {
     for (const id of telegramUserIds) await this.telegram.sendMessage(id, reminderDm(dailyNumber));
@@ -207,14 +261,15 @@ export class DispatchNotifier {
     }
   }
 
-  private async publishOrder(
+  async publishOrder(
     orderId: string,
     from: Parameters<OrderRealtimeService['updated']>[1]['from'],
+    actor: { id: string; name: string } | null = null,
   ): Promise<void> {
-    this.orderRealtime.updated(await this.orders.getDetail(orderId), { from, actor: null });
+    this.orderRealtime.updated(await this.orders.getDetail(orderId), { from, actor });
   }
 
-  private async publishDriver(driverId: string): Promise<void> {
+  async publishDriver(driverId: string): Promise<void> {
     const driver = await this.prisma.driver.findUnique({
       where: { id: driverId },
       select: { id: true, workStatus: true, zoneId: true, readySince: true, lastActivityAt: true },

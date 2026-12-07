@@ -66,6 +66,18 @@ export const groupExpiredMessage = (dailyNumber: number, willRetry: boolean): st
     ? `⌛ ${label(dailyNumber)} belum ada yang mengambil. Dicari ulang.`
     : `⌛ ${label(dailyNumber)} tidak ada yang mengambil. Admin akan menanganinya.`;
 
+export const groupManualAssignedMessage = (
+  dailyNumber: number,
+  driverName: string,
+  plate: string,
+): string => `✅ ${label(dailyNumber)} → ${driverName} (${plate}) (manual)`;
+
+export const adminReassignedDm = (dailyNumber: number): string =>
+  `Order ${label(dailyNumber)} dialihkan admin ke driver lain. Anda kembali ON.`;
+
+export const adminStepDm = (dailyNumber: number, stepText: string): string =>
+  `Admin mengubah status order ${label(dailyNumber)} atas nama Anda: ${stepText}.`;
+
 export const groupCancelledMessage = (dailyNumber: number): string =>
   `🚫 ${label(dailyNumber)} dibatalkan.`;
 

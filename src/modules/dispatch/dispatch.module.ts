@@ -11,6 +11,9 @@ import { DispatchNotifier } from './dispatch-notifier.service';
 import { DispatchRoundService } from './dispatch-round.service';
 import { DispatchSweeper } from './dispatch-sweeper.service';
 import { DispatchController } from './dispatch.controller';
+import { DispatchManualService } from './dispatch-manual.service';
+import { DispatchReassignService } from './dispatch-reassign.service';
+import { ManualDispatchController } from './manual-dispatch.controller';
 import { DispatchProcessor } from './dispatch.processor';
 import { DriverOrderService } from './driver-order.service';
 
@@ -23,13 +26,15 @@ import { DriverOrderService } from './driver-order.service';
     SettingsModule,
     TelegramModule,
   ],
-  controllers: [DispatchController],
+  controllers: [DispatchController, ManualDispatchController],
   providers: [
     DispatchCandidatesService,
     DispatchRoundService,
     DispatchCloseService,
     DispatchNotifier,
     DriverOrderService,
+    DispatchManualService,
+    DispatchReassignService,
     DispatchProcessor,
     DispatchSweeper,
   ],
