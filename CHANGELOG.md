@@ -12,6 +12,10 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 - `GET /orders/:id/messages` kini juga memberi teks **Info driver** (`DRIVER_INFO`) dan **Driver diganti** (`DRIVER_CHANGED`) (FR-ORD-07).
 - Filter `driverId` pada `GET /orders`, untuk riwayat order di profil driver.
 
+### Fixed
+
+- Image Docker tidak bisa dibangun: corepack bawaan Node 22.12 menolak tanda tangan pnpm, dan `argon2` perlu dikompilasi di versi Node itu.
+
 ## [0.8.0] - 2026-12-07
 
 Sprint S7: pengerasan, laporan, dan persiapan rilis.

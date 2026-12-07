@@ -6,14 +6,22 @@
 FROM node:22.12-bookworm-slim AS base
 WORKDIR /app
 # Prisma membutuhkan openssl; corepack memakai versi pnpm dari `packageManager` di package.json.
+# Corepack bawaan Node 22.12 diganti karena kunci tanda tangan npm yang dikenalnya sudah usang
+# ("Cannot find matching keyid").
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && apt-get clean \
+  && npm install --global corepack@0.34.0 \
   && corepack enable
 # Husky hanya untuk git hook developer; tidak ada .git di dalam image.
 ENV HUSKY=0
 
 FROM base AS build
+# Biner argon2 siap pakai segfault di Node 22.12, sehingga pemasangnya mengompilasi dari sumber dan
+# butuh alat ini. Hanya di tahap build; image runtime tidak ikut memuatnya.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && apt-get clean
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
