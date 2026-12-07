@@ -3,6 +3,7 @@ import { CustomersModule } from '../customers/customers.module';
 import { DriversModule } from '../drivers/drivers.module';
 import { LandmarksModule } from '../landmarks/landmarks.module';
 import { RealtimeModule } from '../realtime/realtime.module';
+import { ServiceHoursModule } from '../service-hours/service-hours.module';
 import { SettingsModule } from '../settings/settings.module';
 import { TariffModule } from '../tariff/tariff.module';
 import { TelegramModule } from '../telegram/telegram.module';
@@ -23,6 +24,7 @@ import { OrdersService } from './orders.service';
     DriversModule,
     LandmarksModule,
     RealtimeModule,
+    ServiceHoursModule,
     SettingsModule,
     TariffModule,
     TelegramModule,

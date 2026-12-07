@@ -59,3 +59,17 @@ export function waitingMinutes(
   if (driver.workStatus !== 'READY' || !driver.readySince) return null;
   return Math.max(0, Math.floor((now.getTime() - driver.readySince.getTime()) / 60_000));
 }
+
+/**
+ * Keadaan driver `BUSY` yang dilepas (order selesai, dibatalkan, atau driver diganti): `READY` di
+ * zonanya bila layanan masih buka, selain itu `OFF`. `READY` wajib punya zona (CHECK database), jadi
+ * driver tanpa zona dilepas ke `OFF`. Setelah jam tutup driver tidak kembali menunggu order (FR-DRV-08).
+ */
+export function releasedState(
+  zoneId: string | null,
+  now: Date,
+  serviceOpen: boolean,
+): { workStatus: 'READY' | 'OFF'; readySince: Date | null; lastActivityAt: Date } {
+  if (zoneId && serviceOpen) return { workStatus: 'READY', readySince: now, lastActivityAt: now };
+  return { workStatus: 'OFF', readySince: null, lastActivityAt: now };
+}

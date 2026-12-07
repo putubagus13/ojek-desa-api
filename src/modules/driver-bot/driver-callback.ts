@@ -5,17 +5,19 @@ export type DriverCallback =
   | { type: 'ON'; zoneCode: string }
   | { type: 'OFF' }
   | { type: 'BREAK' }
+  | { type: 'IDLE_OK' }
   | { type: 'MOVE'; zoneCode: string };
 
 const ZONE_CODE = /^[A-Z0-9]{1,16}$/;
 
 /**
- * Mengurai `callback_data` tombol bot (`on:<zona>`, `off`, `brk`, `zn:<zona>`). Masukan datang dari
+ * Mengurai `callback_data` tombol bot (`on:<zona>`, `off`, `brk`, `idl`, `zn:<zona>`). Masukan datang dari
  * Telegram dan bisa dipalsukan klien, jadi bentuk yang tidak dikenal menghasilkan `null`, bukan galat.
  */
 export function parseCallback(data: string): DriverCallback | null {
   if (data === 'off') return { type: 'OFF' };
   if (data === 'brk') return { type: 'BREAK' };
+  if (data === 'idl') return { type: 'IDLE_OK' };
 
   const [action, zoneCode, ...rest] = data.split(':');
   if (rest.length > 0 || zoneCode === undefined || !ZONE_CODE.test(zoneCode)) return null;
@@ -43,5 +45,7 @@ function callbackText(callback: DriverCallback): string {
       return 'off';
     case 'BREAK':
       return 'brk';
+    case 'IDLE_OK':
+      return 'idl';
   }
 }

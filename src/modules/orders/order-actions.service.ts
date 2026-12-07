@@ -7,6 +7,7 @@ import { CancelOrderBody, OrderDetail } from './dto/orders.dto';
 import { recordAdminEvent } from './order-events';
 import { findOrderRow } from './order-lookup';
 import { OrderRealtimeService } from './order-realtime.service';
+import { ServiceHoursService } from '../service-hours/service-hours.service';
 import { OrderReleaseService, ReleaseEffects } from './order-release.service';
 import { OrdersService } from './orders.service';
 import { canCancel, canTransition, isEditable } from './order-status.rules';
@@ -39,6 +40,7 @@ export class OrderActionsService {
     private readonly orders: OrdersService,
     private readonly live: OrderRealtimeService,
     private readonly release: OrderReleaseService,
+    private readonly hours: ServiceHoursService,
   ) {}
 
   /** NEW → CONFIRMED. Order yang terkunci menunggu transfer tidak bisa dikonfirmasi (FR-ORD-05). */
@@ -104,11 +106,12 @@ export class OrderActionsService {
       );
     }
     let effects: ReleaseEffects | null = null;
+    const serviceOpen = await this.hours.isOpen();
     const detail = await this.moveStatus(user, order.id, order.status, 'CANCELLED', {
       note: body.reason,
       cancelReason: body.reason,
       inTransaction: async (tx) => {
-        effects = await this.release.releaseInTransaction(tx, order);
+        effects = await this.release.releaseInTransaction(tx, order, new Date(), serviceOpen);
       },
     });
     if (effects) await this.release.notify(order.dailyNumber, effects);

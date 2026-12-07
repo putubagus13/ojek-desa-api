@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { groupCancelledMessage, orderCancelledDm } from '../dispatch/dispatch.messages';
+import { releasedState } from '../drivers/driver-work.rules';
 import { DriverRealtimeService } from '../drivers/driver-realtime.service';
 import { TelegramService } from '../telegram/telegram.service';
 
@@ -38,6 +39,7 @@ export class OrderReleaseService {
     tx: Prisma.TransactionClient,
     order: { id: string; driverId: string | null },
     now = new Date(),
+    serviceOpen = true,
   ): Promise<ReleaseEffects> {
     const round = await tx.dispatchRound.findFirst({
       where: { orderId: order.id, status: 'OPEN' },
@@ -56,12 +58,9 @@ export class OrderReleaseService {
         })
       : null;
     if (driver) {
-      // READY wajib punya zona (CHECK database); tanpa zona (data tidak lazim) driver dilepas ke OFF.
       await tx.driver.updateMany({
         where: { id: driver.id, workStatus: 'BUSY' },
-        data: driver.zoneId
-          ? { workStatus: 'READY', readySince: now, lastActivityAt: now }
-          : { workStatus: 'OFF', readySince: null, lastActivityAt: now },
+        data: releasedState(driver.zoneId, now, serviceOpen),
       });
     }
     if (!round && !driver) return NO_EFFECTS;

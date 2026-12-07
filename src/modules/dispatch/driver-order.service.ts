@@ -8,6 +8,7 @@ import { recordOrderEvent } from '../orders/order-events';
 import { OrderRealtimeService } from '../orders/order-realtime.service';
 import { OrdersService } from '../orders/orders.service';
 import { SettingsService } from '../settings/settings.service';
+import { ServiceHoursService } from '../service-hours/service-hours.service';
 import { releaseDriver } from './dispatch-assignment';
 import { ACTIVE_ORDER_STATUSES } from './dispatch-candidates.service';
 import { CancelReason, STEP_TARGET, StatusStep } from './dispatch-callback';
@@ -36,6 +37,7 @@ export class DriverOrderService {
     private readonly orderRealtime: OrderRealtimeService,
     private readonly drivers: DriverRealtimeService,
     private readonly rounds: DispatchRoundService,
+    private readonly hours: ServiceHoursService,
   ) {}
 
   /** Menjalankan satu langkah status. Menekan tombol yang hasilnya sudah tercapai berhasil tanpa mengubah apa pun. */
@@ -85,6 +87,7 @@ export class DriverOrderService {
     if ('reason' in order) return order;
     if (!CANCELLABLE.includes(order.status)) return { ok: false, reason: 'STALE' };
 
+    const serviceOpen = await this.hours.isOpen();
     const moved = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.order.updateMany({
         where: { id: orderId, driverId: driver.id, status: order.status },
@@ -99,7 +102,7 @@ export class DriverOrderService {
         actorId: driver.id,
         note: `Dibatalkan driver (${cancelReasonText(reason)})`,
       });
-      await releaseDriver(tx, driver.id);
+      await releaseDriver(tx, driver.id, new Date(), serviceOpen);
       return true;
     });
     if (!moved) return { ok: false, reason: 'STALE' };
@@ -148,6 +151,7 @@ export class DriverOrderService {
       return { ok: false, reason: 'STALE' };
     }
 
+    const serviceOpen = await this.hours.isOpen();
     const moved = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.order.updateMany({
         where: { id: orderId, driverId, status: order.status },
@@ -162,7 +166,7 @@ export class DriverOrderService {
         actorId: actor.id,
         note: input.note,
       });
-      if (target === 'COMPLETED') await releaseDriver(tx, driverId);
+      if (target === 'COMPLETED') await releaseDriver(tx, driverId, new Date(), serviceOpen);
       return true;
     });
     if (!moved) return { ok: false, reason: 'STALE' };

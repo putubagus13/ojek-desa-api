@@ -7,6 +7,7 @@ import { recordOrderEvent } from '../orders/order-events';
 import { orderNotFound } from '../orders/order-lookup';
 import { TelegramService } from '../telegram/telegram.service';
 import { StatusStep } from './dispatch-callback';
+import { ServiceHoursService } from '../service-hours/service-hours.service';
 import { OrderGone, releaseDriver } from './dispatch-assignment';
 import { DispatchNotifier } from './dispatch-notifier.service';
 import { ManualDriverBody, ManualStatusBody } from './dto/dispatch-manual.dto';
@@ -46,6 +47,7 @@ export class DispatchReassignService {
     private readonly notifier: DispatchNotifier,
     private readonly telegram: TelegramService,
     private readonly driverOrders: DriverOrderService,
+    private readonly hours: ServiceHoursService,
   ) {}
 
   /**
@@ -162,6 +164,7 @@ export class DispatchReassignService {
   }
 
   private async swap(user: AuthenticatedUser, orderId: string, ctx: SwapContext): Promise<void> {
+    const serviceOpen = await this.hours.isOpen();
     try {
       await this.prisma.$transaction(async (tx) => {
         const now = new Date();
@@ -179,7 +182,7 @@ export class DispatchReassignService {
           data: { status: 'ASSIGNED', driverId: ctx.next.id, statusChangedAt: now },
         });
         if (moved.count === 0) throw new OrderGone();
-        await releaseDriver(tx, ctx.previous, now);
+        await releaseDriver(tx, ctx.previous, now, serviceOpen);
         await this.recordSwap(tx, user.id, orderId, ctx, now);
       });
     } catch (error) {

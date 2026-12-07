@@ -133,4 +133,5 @@ export const NOTICE_BY_ACTION: Readonly<Record<DriverCallback['type'], string>> 
   MOVE: 'Zona Anda sudah dipindah.',
   BREAK: 'Anda sedang istirahat.',
   OFF: 'Anda sekarang OFF.',
+  IDLE_OK: 'Terima kasih, Anda tetap ON.',
 };

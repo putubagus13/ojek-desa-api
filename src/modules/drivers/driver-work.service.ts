@@ -1,12 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ServiceHours, isServiceOpen } from '../service-hours/service-hours.rules';
+import { ServiceHoursService } from '../service-hours/service-hours.service';
 import { canOperate } from './driver-account.rules';
 import { DRIVER_INCLUDE, DriverRow } from './driver-mapper';
 import { DriverRealtimeService } from './driver-realtime.service';
 import { WorkAction, WorkRefusal, applyWorkAction } from './driver-work.rules';
 
 export type WorkOutcome =
-  { ok: true; driver: DriverRow } | { ok: false; reason: WorkRefusal | 'NOT_ACTIVE' | 'CHANGED' };
+  | { ok: true; driver: DriverRow }
+  | { ok: false; reason: WorkRefusal | 'NOT_ACTIVE' | 'CHANGED' }
+  /** ON di luar jam layanan; membawa jam layanan untuk pesan penolakan. */
+  | { ok: false; reason: 'CLOSED'; hours: ServiceHours };
 
 /**
  * Perubahan status kerja driver dari bot (FR-DRV-04). Aturannya ada di `applyWorkAction`; di sini
@@ -17,6 +22,7 @@ export class DriverWorkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly live: DriverRealtimeService,
+    private readonly serviceHours: ServiceHoursService,
   ) {}
 
   /** Daftar zona untuk tombol ON/pindah di bot, urut kode. */
@@ -37,6 +43,10 @@ export class DriverWorkService {
 
     const result = applyWorkAction(driver, action, now);
     if (!result.ok) return result;
+    if (action.type === 'GO_ON') {
+      const hours = await this.serviceHours.hours();
+      if (!isServiceOpen(now, hours)) return { ok: false, reason: 'CLOSED', hours };
+    }
 
     const { count } = await this.prisma.driver.updateMany({
       where: {
@@ -50,6 +60,7 @@ export class DriverWorkService {
         zoneId: result.next.zoneId,
         readySince: result.next.readySince,
         headingToZone: false,
+        idleAskedAt: null,
         lastActivityAt: now,
       },
     });
@@ -63,8 +74,11 @@ export class DriverWorkService {
     return { ok: true, driver: updated };
   }
 
-  /** Mencatat aktivitas tanpa mengubah status (membuka menu); dasar job "masih standby?" (S7). */
+  /** Mencatat aktivitas tanpa mengubah status (membuka menu); dasar job "masih standby?" (FR-DRV-07); aktivitas juga menjawab pertanyaan yang sedang menunggu. */
   async touch(driverId: string, now = new Date()): Promise<void> {
-    await this.prisma.driver.updateMany({ where: { id: driverId }, data: { lastActivityAt: now } });
+    await this.prisma.driver.updateMany({
+      where: { id: driverId },
+      data: { lastActivityAt: now, idleAskedAt: null },
+    });
   }
 }

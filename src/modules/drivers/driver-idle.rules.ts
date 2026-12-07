@@ -28,12 +28,22 @@ const minutesSince = (from: Date, now: Date): number =>
  */
 export function idleAction(driver: IdleState, now: Date, thresholds: IdleThresholds): IdleAction {
   if (driver.workStatus !== 'READY') return 'NONE';
-  if (driver.idleAskedAt) {
-    return minutesSince(driver.idleAskedAt, now) >= thresholds.answerMin
-      ? 'MARK_UNRESPONSIVE'
-      : 'NONE';
+  const asked = pendingQuestion(driver);
+  if (asked) {
+    return minutesSince(asked, now) >= thresholds.answerMin ? 'MARK_UNRESPONSIVE' : 'NONE';
   }
   const reference = driver.lastActivityAt ?? driver.readySince;
   if (!reference) return 'NONE';
   return minutesSince(reference, now) >= thresholds.checkMin ? 'ASK' : 'NONE';
+}
+
+/**
+ * Waktu pertanyaan yang masih menunggu jawaban. Aktivitas apa pun setelah ditanya (menekan tombol,
+ * membuka menu, dapat order) dianggap jawaban, jadi penanda lama yang tertinggal tidak membuat
+ * driver langsung ditandai tidak merespons.
+ */
+export function pendingQuestion(driver: IdleState): Date | null {
+  const { idleAskedAt, lastActivityAt } = driver;
+  if (!idleAskedAt) return null;
+  return lastActivityAt && lastActivityAt > idleAskedAt ? null : idleAskedAt;
 }

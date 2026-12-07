@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { releasedState } from '../drivers/driver-work.rules';
 
 /** Order tidak lagi menunggu driver saat penetapan (mis. dibatalkan admin); transaksi pemanggil harus dibatalkan. */
 export class OrderGone extends Error {}
@@ -33,18 +34,17 @@ export async function assignDriver(
 
 /**
  * Membebaskan driver yang selesai atau diganti: `BUSY` → `READY` di zonanya (waktu siap dihitung ulang dari
- * sekarang), atau `OFF` bila zonanya tidak diketahui karena `READY` wajib punya zona (CHECK database).
+ * sekarang), atau `OFF` bila zonanya tidak diketahui atau layanan sudah tutup (lihat `releasedState`).
  */
 export async function releaseDriver(
   tx: Prisma.TransactionClient,
   driverId: string,
   now: Date = new Date(),
+  serviceOpen = true,
 ): Promise<void> {
   const driver = await tx.driver.findUnique({ where: { id: driverId }, select: { zoneId: true } });
   await tx.driver.updateMany({
     where: { id: driverId, workStatus: 'BUSY' },
-    data: driver?.zoneId
-      ? { workStatus: 'READY', readySince: now, lastActivityAt: now }
-      : { workStatus: 'OFF', readySince: null, lastActivityAt: now },
+    data: releasedState(driver?.zoneId ?? null, now, serviceOpen),
   });
 }

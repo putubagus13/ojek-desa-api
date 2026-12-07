@@ -3,6 +3,7 @@ import { DriversModule } from '../drivers/drivers.module';
 import { OrdersModule } from '../orders/orders.module';
 import { QueueModule } from '../queue/queue.module';
 import { RealtimeModule } from '../realtime/realtime.module';
+import { ServiceHoursModule } from '../service-hours/service-hours.module';
 import { SettingsModule } from '../settings/settings.module';
 import { TelegramModule } from '../telegram/telegram.module';
 import { DispatchCandidatesService } from './dispatch-candidates.service';
@@ -26,6 +27,7 @@ import { DriverOrderService } from './driver-order.service';
     OrdersModule,
     QueueModule,
     RealtimeModule,
+    ServiceHoursModule,
     SettingsModule,
     TelegramModule,
   ],

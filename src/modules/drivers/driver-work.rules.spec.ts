@@ -1,5 +1,5 @@
 import { DriverWorkStatus } from '@prisma/client';
-import { WorkState, applyWorkAction, waitingMinutes } from './driver-work.rules';
+import { WorkState, applyWorkAction, releasedState, waitingMinutes } from './driver-work.rules';
 
 const NOW = new Date('2026-12-07T10:00:00Z');
 const EARLIER = new Date('2026-12-07T09:00:00Z');
@@ -142,5 +142,29 @@ describe('waitingMinutes', () => {
     expect(
       waitingMinutes({ workStatus: 'READY', readySince: new Date(NOW.getTime() + 5_000) }, NOW),
     ).toBe(0);
+  });
+});
+
+describe('releasedState', () => {
+  const now = new Date('2026-12-07T10:00:00Z');
+
+  it('layanan buka dan ada zona → READY dengan waktu siap dihitung ulang', () => {
+    expect(releasedState('zona-a', now, true)).toEqual({
+      workStatus: 'READY',
+      readySince: now,
+      lastActivityAt: now,
+    });
+  });
+
+  it('layanan tutup → OFF walau punya zona (tidak kembali menunggu order)', () => {
+    expect(releasedState('zona-a', now, false)).toEqual({
+      workStatus: 'OFF',
+      readySince: null,
+      lastActivityAt: now,
+    });
+  });
+
+  it('tanpa zona → OFF walau layanan buka (READY wajib punya zona)', () => {
+    expect(releasedState(null, now, true).workStatus).toBe('OFF');
   });
 });

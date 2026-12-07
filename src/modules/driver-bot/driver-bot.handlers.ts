@@ -3,6 +3,8 @@ import { Context, GrammyError, InlineKeyboard } from 'grammy';
 import { blockedMessage, canOperate } from '../drivers/driver-account.rules';
 import { DriverActivationService } from '../drivers/driver-activation.service';
 import { DriverRow } from '../drivers/driver-mapper';
+import { DriverIdleService } from '../drivers/driver-idle.service';
+import { serviceClosedRefusal } from '../drivers/driver-jobs.messages';
 import { DriverWorkService } from '../drivers/driver-work.service';
 import { WorkAction, waitingMinutes } from '../drivers/driver-work.rules';
 import {
@@ -36,6 +38,8 @@ function toAction(callback: DriverCallback, zone: Zone | null): WorkAction | nul
       return { type: 'GO_OFF' };
     case 'BREAK':
       return { type: 'TAKE_BREAK' };
+    case 'IDLE_OK':
+      return null;
     case 'ON':
       return zone ? { type: 'GO_ON', zoneId: zone.id } : null;
     case 'MOVE':
@@ -54,6 +58,7 @@ export class DriverBotHandlers {
     private readonly work: DriverWorkService,
     private readonly activation: DriverActivationService,
     private readonly dispatch: DispatchBotHandlers,
+    private readonly idle: DriverIdleService,
   ) {}
 
   async onStart(ctx: Context): Promise<void> {
@@ -127,7 +132,22 @@ export class DriverBotHandlers {
       await ctx.reply(blocked);
       return;
     }
+    if (parsed.type === 'IDLE_OK') {
+      await this.answerIdle(ctx, driver);
+      return;
+    }
     await this.perform(ctx, driver, parsed);
+  }
+
+  /** Jawaban "Ya, masih standby" (FR-DRV-07): menyegarkan menu dengan keadaan terbaru. */
+  private async answerIdle(ctx: Context, driver: DriverRow): Promise<void> {
+    const answer = await this.idle.confirm(driver.id);
+    const current =
+      driver.telegramUserId === null
+        ? driver
+        : ((await this.work.findByTelegram(driver.telegramUserId)) ?? driver);
+    const notice = answer === 'NOTHING' ? MESSAGES.changed : IDLE_NOTICE[answer];
+    await this.showMenu(ctx, current, notice, true);
   }
 
   private async perform(ctx: Context, driver: DriverRow, callback: DriverCallback): Promise<void> {
@@ -150,7 +170,9 @@ export class DriverBotHandlers {
       driver.telegramUserId === null
         ? driver
         : ((await this.work.findByTelegram(driver.telegramUserId)) ?? driver);
-    await this.showMenu(ctx, current, REFUSALS[outcome.reason], true);
+    const refusal =
+      outcome.reason === 'CLOSED' ? serviceClosedRefusal(outcome.hours) : REFUSALS[outcome.reason];
+    await this.showMenu(ctx, current, refusal, true);
   }
 
   private async link(ctx: Context, code: string, telegramUserId: bigint): Promise<void> {
@@ -206,6 +228,11 @@ export class DriverBotHandlers {
     }
   }
 }
+
+const IDLE_NOTICE = {
+  CONFIRMED: NOTICE_BY_ACTION.IDLE_OK,
+  RESTORED: 'Anda kembali ON di zona Anda.',
+} as const;
 
 const REFUSALS = {
   BUSY: MESSAGES.busy,

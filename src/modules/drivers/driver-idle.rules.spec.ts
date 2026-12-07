@@ -1,4 +1,4 @@
-import { IdleState, idleAction } from './driver-idle.rules';
+import { IdleState, idleAction, pendingQuestion } from './driver-idle.rules';
 
 const NOW = new Date('2026-12-07T10:00:00Z');
 const THRESHOLDS = { checkMin: 120, answerMin: 10 };
@@ -70,5 +70,27 @@ describe('idleAction', () => {
 
     expect(idleAction(driver, NOW, { checkMin: 10, answerMin: 5 })).toBe('ASK');
     expect(idleAction(driver, NOW, { checkMin: 20, answerMin: 5 })).toBe('NONE');
+  });
+});
+
+describe('aktivitas setelah ditanya dianggap jawaban', () => {
+  it('penanda lama dengan aktivitas yang lebih baru diabaikan: tidak langsung UNRESPONSIVE', () => {
+    const driver = ready({ idleAskedAt: minutesAgo(60), lastActivityAt: minutesAgo(5) });
+
+    expect(pendingQuestion(driver)).toBeNull();
+    expect(idleAction(driver, NOW, THRESHOLDS)).toBe('NONE');
+  });
+
+  it('setelah aktivitas itu pun lama tidak ada aktivitas, driver ditanya lagi', () => {
+    const driver = ready({ idleAskedAt: minutesAgo(400), lastActivityAt: minutesAgo(130) });
+
+    expect(idleAction(driver, NOW, THRESHOLDS)).toBe('ASK');
+  });
+
+  it('aktivitas sebelum pertanyaan tidak membatalkan pertanyaan', () => {
+    const driver = ready({ idleAskedAt: minutesAgo(11), lastActivityAt: minutesAgo(131) });
+
+    expect(pendingQuestion(driver)).toEqual(minutesAgo(11));
+    expect(idleAction(driver, NOW, THRESHOLDS)).toBe('MARK_UNRESPONSIVE');
   });
 });
