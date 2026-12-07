@@ -147,6 +147,17 @@ model AuditLog {
 
 /// Nilai pengaturan yang diubah OWNER. Key yang belum pernah diubah tidak punya baris:
 /// nilai bawaannya ada di `settings.registry.ts`, sehingga default baru otomatis berlaku.
+/// Penanda job harian yang sudah dijalankan (pengingat dan penutupan jam layanan). Baris unik per
+/// (name, dayKey) dipakai sebagai klaim: yang berhasil menyisipkan menjalankan job, sisanya tidak
+/// (aman untuk restart dan lebih dari satu instance).
+model JobRun {
+  name   String
+  dayKey String
+  ranAt  DateTime @default(now())
+
+  @@id([name, dayKey])
+}
+
 model AppSetting {
   key       String   @id
   value     Json
@@ -252,6 +263,8 @@ model Order {
   driverId         String?
   createdById      String
   cancelReason     String?
+  /// Penilaian customer 1–5 yang diinput admin (FR-ORD-08); CHECK 1..5 di migrasi.
+  rating           Int?
   createdAt        DateTime        @default(now())
   customer         Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
   pickupLandmark   Landmark?       @relation("OrderPickup", fields: [pickupLandmarkId], references: [id], onDelete: Restrict)
@@ -303,6 +316,8 @@ model Driver {
   headingToZone       Boolean             @default(false)
   readySince          DateTime?
   lastActivityAt      DateTime?
+  /// Kapan pertanyaan "masih standby?" dikirim; null bila tidak sedang menunggu jawaban (FR-DRV-07).
+  idleAskedAt         DateTime?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   zone                Zone?               @relation(fields: [zoneId], references: [id], onDelete: Restrict)
