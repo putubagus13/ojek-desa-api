@@ -17,6 +17,7 @@ export type CloseTrigger = 'CLOSE' | 'FAST';
 
 const REMINDER_COUNT = 3;
 const MAX_ATTEMPTS_ON_CONFLICT = 2;
+const MS_PER_SECOND = 1000;
 
 type RoundWithContext = Prisma.DispatchRoundGetPayload<{
   include: {
@@ -218,6 +219,9 @@ export class DispatchCloseService {
       attempt: round.attempt,
       dailyNumber: round.order.dailyNumber,
       groupMessageId: round.telegramMessageId,
+      windowSec: round.closesAt
+        ? Math.round((round.closesAt.getTime() - round.opensAt.getTime()) / MS_PER_SECOND)
+        : null,
     };
   }
 
@@ -243,6 +247,7 @@ export class DispatchCloseService {
         orderId: outcome.orderId,
         actor: { type: 'SYSTEM' },
         attempt: outcome.attempt + 1,
+        ...(outcome.windowSec === null ? {} : { windowSec: outcome.windowSec }),
       });
       await this.remindTop(outcome);
     } catch (error) {

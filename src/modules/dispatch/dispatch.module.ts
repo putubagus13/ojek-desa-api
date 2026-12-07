@@ -17,6 +17,7 @@ import { DispatchManualService } from './dispatch-manual.service';
 import { DispatchReassignService } from './dispatch-reassign.service';
 import { ManualDispatchController } from './manual-dispatch.controller';
 import { DispatchProcessor } from './dispatch.processor';
+import { ScheduledDispatchService } from './scheduled-dispatch.service';
 import { DriverOrderService } from './driver-order.service';
 
 @Module({
@@ -40,6 +41,7 @@ import { DriverOrderService } from './driver-order.service';
     DispatchReassignService,
     DispatchProcessor,
     DispatchSweeper,
+    ScheduledDispatchService,
   ],
   exports: [DispatchRoundService, DispatchCandidatesService, DispatchNotifier, DriverOrderService],
 })

@@ -75,7 +75,7 @@ export class DispatchRoundService {
   /** Membuka ronde: order → WAITING_DRIVER, posting ke grup, dan jadwal penutupan di BullMQ. */
   async openRound(input: OpenRoundInput): Promise<OpenedRound> {
     this.assertBotReady();
-    const windowSec = (await this.settings.getValues())['dispatch.windowSec'];
+    const windowSec = input.windowSec ?? (await this.settings.getValues())['dispatch.windowSec'];
     const opened = await this.insertRound(input, windowSec);
 
     const messageId = await this.notifier.postRound(opened);
@@ -233,7 +233,7 @@ export class DispatchRoundService {
       toStatus: 'WAITING_DRIVER',
       actorType: input.actor.type === 'ADMIN' ? 'ADMIN' : 'SYSTEM',
       actorId: input.actor.type === 'ADMIN' ? input.actor.userId : null,
-      note: `Mencari driver (ronde ${input.attempt ?? 1})`,
+      note: input.note ?? `Mencari driver (ronde ${input.attempt ?? 1})`,
     });
     return order.status;
   }

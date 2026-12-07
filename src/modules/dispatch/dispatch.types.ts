@@ -8,6 +8,10 @@ export interface OpenRoundInput {
   actor: RoundActor;
   /** 1 = ronde pertama; 2 = ronde ulang otomatis. */
   attempt?: number;
+  /** Lama jendela minat; bila kosong memakai `dispatch.windowSec`. Order terjadwal memakai jendela yang lebih panjang. */
+  windowSec?: number;
+  /** Catatan riwayat order; bila kosong "Mencari driver (ronde N)". */
+  note?: string;
 }
 
 export interface OpenedRound {
@@ -36,6 +40,8 @@ export interface RoundContext {
   attempt: number;
   dailyNumber: number;
   groupMessageId: number | null;
+  /** Lama jendela ronde ini (detik); ronde ulang mewarisinya. `null` bila penutupnya tidak tercatat. */
+  windowSec: number | null;
 }
 
 export type CloseOutcome =
