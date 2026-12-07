@@ -7,4 +7,4 @@ export const SWAGGER_PATH = 'api/docs';
 export const SWAGGER_JSON_PATH = 'api/docs-json';
 
 /** Versi kontrak API yang tampil di Swagger; samakan dengan CHANGELOG.md saat rilis. */
-export const API_VERSION = '0.5.0';
+export const API_VERSION = '0.6.0';

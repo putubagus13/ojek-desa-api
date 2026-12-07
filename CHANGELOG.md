@@ -7,6 +7,37 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+Sprint S5: dispatch otomatis.
+
+### Added
+
+- **Dispatch otomatis** (FR-DSP-03): `POST /orders/:id/dispatch` (`mode: AUTO`) membuka ronde, memposting ke Grup Order tanpa data customer, dan mengumpulkan minat lewat tombol AMBIL. Penutupan ronde dan penetapan cepat berjalan sebagai job BullMQ (`jobId` per ronde); ronde dikunci `FOR UPDATE` sehingga job ganda, percobaan ulang, dan penyapu aman.
+- **`rankCandidates`** (fungsi murni): zona sama/tetangga/lain, order hari ini, lama menunggu, waktu tap; plus alasan kalah (`LOST_ZONE`, `LOST_ORDERS`, `LOST_WAIT`, `LOST_TIME`) dan aturan order luar zona.
+- **Penetapan atomik**: driver `READY → BUSY`, order `WAITING_DRIVER → ASSIGNED`, riwayat, dan ronde `CLOSED` dalam satu transaksi; bila order sudah berubah semuanya dibatalkan.
+- **Ronde ulang dan `NO_DRIVER`**: ronde pertama kosong membuka ronde ke-2 (🔔, DM ke 3 teratas); ronde ke-2 kosong memunculkan alert `NO_DRIVER` dan event `dispatch.no_driver`. Ronde ulang yang gagal diposting tetap tercatat sebagai `NO_DRIVER`.
+- **Penyapu** tiap 15 detik dan saat start untuk ronde `OPEN` yang job-nya hilang (mis. Redis dikosongkan).
+- **Bot**: AMBIL di grup (toast, tanpa balasan di grup), DM rinci ke pemenang, tombol OTW → JEMPUT → SELESAI (idempoten, langkah yang dilompati ditolak), batal oleh driver (`cxl:`; driver dikecualikan dari order itu, ronde baru dibuka), konfirmasi zona `stay:` setelah selesai, dan perintah `/order`.
+- **Kartu order** memuat `driver` (`id`, `name`, `plate`), `round` (ronde terbuka untuk timer jendela minat), dan alert `NO_DRIVER`; detail menambah `driverPhone`.
+- **Realtime**: `dispatch.round_opened`, `dispatch.interest_added`, `dispatch.assigned`, `dispatch.no_driver` (hanya OWNER/ADMIN). `order.status_changed` dari driver membawa nama driver sebagai pelaku.
+- **Jaminan database**: satu ronde `OPEN` per order, satu order aktif per driver, dan order `ASSIGNED`/`HEADING_PICKUP`/`ON_TRIP` wajib punya driver.
+- **Redis di `/health`** (503 bila mati, dengan batas waktu 2 detik) dan modul antrean BullMQ.
+- Model `DispatchRound`, `DispatchInterest`; enum `DispatchMode`, `RoundStatus`, `InterestResult`.
+- Env baru: `TELEGRAM_ORDER_GROUP_ID`, `QUEUE_PREFIX`. Kode error baru: `DISPATCH_ALREADY_OPEN`, `DISPATCH_NOT_AVAILABLE`, `ORDER_GROUP_NOT_CONFIGURED`.
+- Dependensi: `@nestjs/bullmq` 11 dan `bullmq` 5 (versi 12 hanya ESM, sedangkan proyek ini CommonJS).
+
+### Changed
+
+- Membatalkan order yang sudah dipegang driver kini membebaskan driver (kembali `READY`, atau `OFF` bila tanpa zona), menutup ronde yang masih terbuka, mengubah pesan grup, dan mengabari driver lewat DM.
+- `OrderCard` bertambah `driver` dan `round`, dan tipe alert bertambah `NO_DRIVER` (penambahan; tidak merusak).
+
+### Notes
+
+- Dispatch manual, Kunci Dispatch, dan mode global menyusul di S6; dispatch otomatis order terjadwal (FR-ORD-10), job idle, dan jam tutup di S7.
+- Pesan Telegram setelah commit tidak diulang bila gagal (dicatat dan dihitung ke kesehatan bot); keputusan yang sudah sah tidak dibatalkan karena DM gagal.
+- Tombol "ada kendala" (`iss:`) belum ada.
+
 ## [0.5.0] - 2026-12-07
 
 Sprint S4: driver dan bot dasar.

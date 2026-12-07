@@ -197,6 +197,24 @@ node -e "require('socket.io-client').io('http://localhost:3000/realtime',{auth:{
 
 Produksi memakai `TELEGRAM_MODE=webhook` dengan `TELEGRAM_WEBHOOK_SECRET`; cara mendaftarkan webhook ada di `../ojek-desa-docs/runbook.md`.
 
+## Dispatch otomatis
+
+Alur (FR-DSP-03): admin menekan **Kirim ke driver** → `POST /orders/:id/dispatch` `{ "mode": "AUTO" }`.
+
+1. Order `CONFIRMED` menjadi `WAITING_DRIVER`, dan bot memposting ke **Grup Order** (nomor order, layanan, zona, nama patokan, jarak, tarif). Nomor dan alamat customer **tidak** dikirim ke grup.
+2. Driver `READY` menekan **AMBIL** di grup (dijawab toast, tanpa balasan di grup). Jendela minat `dispatch.windowSec` (30 dtk); bila hanya satu peminat, ditetapkan setelah `dispatch.fastAssignSec` (10 dtk).
+3. Pemenang dipilih menurut `rankCandidates`: zona sama → tetangga → lain, lalu order hari ini paling sedikit, lalu paling lama menunggu, lalu paling cepat menekan. Order luar zona hanya dilayani bila sisa driver `READY` cukup (`dispatch.minReadyForOutOfZone`).
+4. Penetapan atomik (driver → `BUSY`, order → `ASSIGNED`, riwayat, ronde `CLOSED`). Pemenang menerima DM rinci (nomor dan alamat customer) dengan tombol **OTW → JEMPUT → SELESAI**; yang kalah menerima alasannya.
+5. Tanpa peminat: ronde diulang sekali (tanda 🔔 dan DM ke 3 driver teratas), lalu alert `NO_DRIVER` di kartu order. Admin bisa mengirim ulang.
+
+Driver bisa membatalkan sebelum `ON_TRIP` (tombol per alasan): order dicarikan driver lain dan driver itu tidak ditawari lagi untuk order tersebut. Admin yang membatalkan order yang sudah ditetapkan otomatis membebaskan driver.
+
+**Redis wajib** (BullMQ): jendela minat yang sedang berjalan tetap ditutup setelah API restart, dan penyapu 15 detik menutup ronde yang job-nya hilang. `GET /health` melaporkan Redis (503 bila mati) dan keadaan bot.
+
+Konfigurasi: `TELEGRAM_ORDER_GROUP_ID` (id supergrup `-100…`; bot harus admin; matikan izin anggota mengirim pesan), `QUEUE_PREFIX` (opsional). Tanpa bot atau grup, dispatch menjawab `503`.
+
+Perintah driver di chat pribadi: `/menu`, `/order` (order berjalan dan ringkasan hari ini), `/bantuan`.
+
 ## Pemecahan masalah
 
 - **Server uji lama masih berjalan di port 3000** (permintaan dijawab build lama, mis. `404` pada rute baru). Cek dengan `lsof -nP -iTCP:3000 -sTCP:LISTEN`, lalu hentikan proses `node dist/main` yang tersisa. Saat uji manual, jalankan dengan `PORT=3100` agar tidak bentrok.
