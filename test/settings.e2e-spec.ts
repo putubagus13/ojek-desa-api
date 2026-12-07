@@ -26,10 +26,13 @@ interface HistoryBody {
 describe('Settings (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  useE2eApp((context) => {
-    app = context.app;
-    prisma = context.prisma;
-  });
+  useE2eApp(
+    (context) => {
+      app = context.app;
+      prisma = context.prisma;
+    },
+    { defaultServiceHours: true },
+  );
 
   const api = (): ReturnType<typeof request> => request(httpServer(app));
   const owner = (): ReturnType<typeof createUserAndLogin> =>
@@ -59,7 +62,17 @@ describe('Settings (e2e)', () => {
         expect(table?.value).toHaveLength(50);
         expect((table?.value as number[])[9]).toBe(27_500);
         expect(rowOf(res, 'app.timezone')?.value).toBe('Asia/Jakarta');
-        expect((res.body as { data: unknown[] }).data).toHaveLength(18);
+        expect(rowOf(res, 'dispatch.scheduledLeadMin')).toMatchObject({
+          value: 60,
+          isDefault: true,
+          unit: 'menit',
+        });
+        expect(rowOf(res, 'report.slowConfirmMin')).toMatchObject({
+          value: 5,
+          isDefault: true,
+          group: 'report',
+        });
+        expect((res.body as { data: unknown[] }).data).toHaveLength(20);
       },
     );
 

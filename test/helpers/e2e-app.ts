@@ -32,10 +32,26 @@ async function clearQueue(app: INestApplication): Promise<void> {
 export const rawTokenOf = (cookie: string): string => cookie.replace('refresh_token=', '');
 
 /**
+ * Jam layanan sepanjang hari supaya tes yang menekan ON tidak bergantung pada jam saat tes dijalankan.
+ * Tes yang menguji jam layanan (atau nilai bawaannya) mengatur sendiri atau memilih `defaultServiceHours`.
+ */
+async function openAllDay(prisma: PrismaService): Promise<void> {
+  await prisma.appSetting.createMany({
+    data: [
+      { key: 'service.openAt', value: '00:00' },
+      { key: 'service.closeAt', value: '23:59' },
+    ],
+  });
+}
+
+/**
  * Menyiapkan siklus hidup e2e: satu aplikasi per file, database dikosongkan sebelum tiap test.
  * Panggil di dalam `describe`; `onReady` menerima aplikasi dan Prisma setelah siap.
  */
-export function useE2eApp(onReady: (context: E2eContext) => void): void {
+export function useE2eApp(
+  onReady: (context: E2eContext) => void,
+  options: { defaultServiceHours?: boolean } = {},
+): void {
   let context: E2eContext;
 
   beforeAll(async () => {
@@ -46,6 +62,7 @@ export function useE2eApp(onReady: (context: E2eContext) => void): void {
 
   beforeEach(async () => {
     await resetDatabase(context.prisma);
+    if (!options.defaultServiceHours) await openAllDay(context.prisma);
     await clearQueue(context.app);
   });
 
