@@ -10,6 +10,7 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 ### Added
 
 - `GET /orders/:id/messages` kini juga memberi teks **Info driver** (`DRIVER_INFO`) dan **Driver diganti** (`DRIVER_CHANGED`) (FR-ORD-07).
+- Filter `driverId` pada `GET /orders`, untuk riwayat order di profil driver.
 
 ## [0.8.0] - 2026-12-07
 

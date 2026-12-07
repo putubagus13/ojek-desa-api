@@ -40,6 +40,7 @@ function toWhere(query: ListOrdersQuery): Prisma.OrderWhereInput {
     status: statuses ? { in: statuses } : undefined,
     dateKey: query.date ? (dateToDateKey(query.date) ?? undefined) : undefined,
     customerId: query.customerId,
+    driverId: query.driverId,
     ...(q
       ? {
           OR: [

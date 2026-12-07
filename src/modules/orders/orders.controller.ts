@@ -58,7 +58,7 @@ export class OrdersController {
     summary: 'Daftar order',
     description:
       'Terbaru lebih dulu. Filter `status` (dipisah koma), `date` (YYYY-MM-DD, zona waktu aplikasi), ' +
-      '`customerId`, dan `q` (kode, nomor WhatsApp, atau nama).',
+      '`customerId`, `driverId`, dan `q` (kode, nomor WhatsApp, atau nama).',
   })
   @ApiOkResponse({ type: OrderListResponseDto })
   list(@Query() query: ListOrdersQueryDto): Promise<Paginated<OrderCard>> {

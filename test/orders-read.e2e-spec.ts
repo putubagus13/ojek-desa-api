@@ -4,7 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { httpServer } from './helpers/create-test-app';
 import { ErrorBody, useE2eApp } from './helpers/e2e-app';
-import { createUserAndLogin, setOrderStatus } from './helpers/factories';
+import { createDriver, createUserAndLogin, setOrderStatus } from './helpers/factories';
 import {
   OrderBody,
   OrderFixture,
@@ -123,6 +123,22 @@ describe('Order: baca, riwayat, dan teks siap salin (e2e)', () => {
       const res = await get(fx.auth, `/api/v1/orders?customerId=${second.customer.id}`).expect(200);
 
       expect((res.body as ListBody).meta.total).toBe(2);
+    });
+
+    it('filter driverId menampilkan riwayat order satu driver', async () => {
+      const fx = await setupOrderFixture(app, prisma);
+      const [mine, , alsoMine] = await seed(fx);
+      const driver = await createDriver(prisma, { accountStatus: 'ACTIVE' });
+      await prisma.order.updateMany({
+        where: { id: { in: [mine, alsoMine] } },
+        data: { driverId: driver.id },
+      });
+
+      const res = await get(fx.auth, `/api/v1/orders?driverId=${driver.id}`).expect(200);
+
+      const body = res.body as ListBody;
+      expect(body.data.map((order) => order.id)).toEqual([alsoMine, mine]);
+      expect(body.meta.total).toBe(2);
     });
 
     it.each([

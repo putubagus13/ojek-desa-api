@@ -150,6 +150,7 @@ const listOrdersQuerySchema = paginationQuerySchema.extend({
     .optional()
     .meta({ description: 'Tanggal order menurut zona waktu aplikasi', example: '2026-12-07' }),
   customerId: z.string().optional(),
+  driverId: z.string().optional().meta({ description: 'Order yang sekarang dipegang driver ini' }),
   q: z.string().trim().max(SEARCH_MAX_LENGTH).optional().meta({
     description: 'Kode/nomor order (mis. `027`), nomor WhatsApp, atau nama customer',
   }),
