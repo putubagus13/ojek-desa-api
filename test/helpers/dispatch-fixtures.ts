@@ -4,6 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { httpServer } from './create-test-app';
 import { createDriver, createUserAndLogin, createZone } from './factories';
+import { PIN, elevate, putOwnPin } from './dispatch-key';
 import { OrderFixture, createOrderViaApi, setupOrderFixture } from './order-fixtures';
 
 export interface DispatchFixture {
@@ -86,4 +87,42 @@ export async function openRoundFor(
   await dispatchOrder(app, fix.fx.auth, fix.orderId).expect(200);
   const round = await prisma.dispatchRound.findFirstOrThrow({ where: { orderId: fix.orderId } });
   return { fix, roundId: round.id };
+}
+
+export interface ManualFixture {
+  fix: DispatchFixture;
+  /** ADMIN yang bertugas, kini berizin dispatch manual dengan PIN. */
+  admin: { id: string; auth: string; token: string };
+}
+
+/**
+ * Fixture dispatch dengan admin yang bertugas diberi izin dispatch manual, PIN, dan elevation token siap pakai.
+ * Dipanggil sebelum `dispatchOrder` bila ronde otomatis ingin dibuka lebih dulu.
+ */
+export async function setupManual(
+  app: INestApplication,
+  prisma: PrismaService,
+  orderExtra: object = {},
+): Promise<ManualFixture> {
+  const fix = await setupDispatch(app, prisma, orderExtra);
+  await prisma.user.update({ where: { id: fix.fx.adminId }, data: { canManualDispatch: true } });
+  await putOwnPin(app, fix.fx.auth, PIN).expect(200);
+  const res = await elevate(app, fix.fx.auth, PIN).expect(200);
+  const token = (res.body as { data: { elevationToken: string } }).data.elevationToken;
+  return { fix, admin: { id: fix.fx.adminId, auth: fix.fx.auth, token } };
+}
+
+/** Memanggil endpoint dispatch manual dengan elevation token (kosongkan `token` untuk menguji penolakan). */
+export function manualCall(
+  app: INestApplication,
+  who: { auth: string; token?: string },
+  orderId: string,
+  action: 'assign' | 'take-over' | 'reassign' | 'status',
+  body: object,
+): request.Test {
+  const call = request(httpServer(app))
+    .post(`/api/v1/orders/${orderId}/${action}`)
+    .set('Authorization', who.auth);
+  if (who.token) call.set('X-Elevation-Token', who.token);
+  return call.send(body);
 }

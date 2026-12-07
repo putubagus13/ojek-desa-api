@@ -29,6 +29,8 @@ export interface OrderBody {
 
 export interface OrderFixture {
   auth: string;
+  /** Id user ADMIN yang sedang bertugas. */
+  adminId: string;
   a: string;
   b: string;
   zoneId: string;
@@ -40,9 +42,9 @@ export async function setupOrderFixture(
   prisma: PrismaService,
   meters = 5_000,
 ): Promise<OrderFixture> {
-  const { auth } = await createAdminOnShift(app, prisma);
+  const { auth, user } = await createAdminOnShift(app, prisma);
   const { landmarks, zoneId } = await createRoute(prisma, 2, meters);
-  return { auth, a: landmarks[0]?.id ?? '', b: landmarks[1]?.id ?? '', zoneId };
+  return { auth, adminId: user.id, a: landmarks[0]?.id ?? '', b: landmarks[1]?.id ?? '', zoneId };
 }
 
 /** Body pembuatan order antar patokan yang valid; `extra` menimpa/menambah field. */
