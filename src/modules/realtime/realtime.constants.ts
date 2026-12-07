@@ -31,6 +31,8 @@ export const ROOM_OF_EVENT: Readonly<Record<RealtimeEventName, RealtimeRoom>> = 
   'dispatch.assigned': ORDERS_ROOM,
   'dispatch.no_driver': ORDERS_ROOM,
   'auth.dispatch_key_locked': OWNER_ROOM,
+  // Mode global hanya soal cara kerja (bukan data customer): semua peran dashboard perlu melihat banner.
+  'dispatch.mode_changed': DRIVERS_ROOM,
   'bot.health': ORDERS_ROOM,
 };
 

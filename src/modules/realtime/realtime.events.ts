@@ -60,6 +60,13 @@ export interface DispatchKeyLockedPayload {
   lockedUntil: string;
 }
 
+/** Mode dispatch global berubah (FR-DSP-08); dashboard memperbarui banner. */
+export interface DispatchModeChangedPayload {
+  mode: 'AUTO' | 'MANUAL';
+  by: { id: string; name: string };
+  at: string;
+}
+
 export interface BotHealthPayload {
   healthy: boolean;
   lastError?: string;
@@ -79,6 +86,7 @@ export interface RealtimeEvents {
   'dispatch.assigned': DispatchAssignedPayload;
   'dispatch.no_driver': DispatchNoDriverPayload;
   'auth.dispatch_key_locked': DispatchKeyLockedPayload;
+  'dispatch.mode_changed': DispatchModeChangedPayload;
   'bot.health': BotHealthPayload;
 }
 

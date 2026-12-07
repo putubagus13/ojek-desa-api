@@ -34,6 +34,10 @@ describe('ROOM_OF_EVENT', () => {
       .filter(([, room]) => coordinatorRooms.includes(room))
       .map(([event]) => event);
 
-    expect(visible.sort()).toEqual(['driver.status_changed', 'driver.updated']);
+    expect(visible.sort()).toEqual([
+      'dispatch.mode_changed',
+      'driver.status_changed',
+      'driver.updated',
+    ]);
   });
 });

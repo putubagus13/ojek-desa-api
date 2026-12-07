@@ -45,6 +45,7 @@ export class TelegramService implements OnModuleDestroy {
   private readonly webhookSecret: string | undefined;
   readonly orderGroupId: number | null;
   private initPromise: Promise<void> | null = null;
+  private failureReason: string | null = null;
   readonly bot: Bot | null;
 
   constructor(
@@ -69,6 +70,11 @@ export class TelegramService implements OnModuleDestroy {
 
   get webhookMode(): boolean {
     return this.enabled && this.mode === 'webhook';
+  }
+
+  /** Alasan kegagalan terakhir yang membuat bot dianggap bermasalah; `null` saat sehat atau nonaktif. */
+  get lastError(): string | null {
+    return this.counter.healthy ? null : this.failureReason;
   }
 
   health(): BotHealth {
@@ -210,6 +216,7 @@ export class TelegramService implements OnModuleDestroy {
   }
 
   private announce(change: HealthChange): void {
+    this.failureReason = change.healthy ? null : (change.lastError ?? null);
     this.logger.warn(
       change.healthy ? 'Bot Telegram pulih' : `Bot Telegram bermasalah: ${change.lastError}`,
     );
