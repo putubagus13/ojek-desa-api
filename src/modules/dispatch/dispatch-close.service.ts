@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { MAX_AUTO_ATTEMPTS } from '../orders/order-alert.rules';
 import { recordOrderEvent } from '../orders/order-events';
 import { SettingsService } from '../settings/settings.service';
+import { OrderGone, assignDriver } from './dispatch-assignment';
 import { DispatchCandidatesService } from './dispatch-candidates.service';
 import { DispatchNotifier } from './dispatch-notifier.service';
 import { DispatchRoundService } from './dispatch-round.service';
@@ -16,9 +17,6 @@ export type CloseTrigger = 'CLOSE' | 'FAST';
 
 const REMINDER_COUNT = 3;
 const MAX_ATTEMPTS_ON_CONFLICT = 2;
-
-/** Order tidak lagi menunggu driver saat penetapan (mis. dibatalkan admin); seluruh transaksi dibatalkan. */
-class OrderGone extends Error {}
 
 type RoundWithContext = Prisma.DispatchRoundGetPayload<{
   include: {
@@ -120,17 +118,8 @@ export class DispatchCloseService {
     now: Date,
   ): Promise<RankedCandidate | null> {
     for (const candidate of ranked) {
-      const driver = await tx.driver.updateMany({
-        where: { id: candidate.id, accountStatus: 'ACTIVE', workStatus: 'READY' },
-        data: { workStatus: 'BUSY', readySince: null, lastActivityAt: now },
-      });
-      if (driver.count === 0) continue;
-      const order = await tx.order.updateMany({
-        where: { id: orderId, status: 'WAITING_DRIVER' },
-        data: { status: 'ASSIGNED', driverId: candidate.id, statusChangedAt: now },
-      });
-      if (order.count === 0) throw new OrderGone();
-      return candidate;
+      const result = await assignDriver(tx, { orderId, driverId: candidate.id, now });
+      if (result === 'ASSIGNED') return candidate;
     }
     return null;
   }

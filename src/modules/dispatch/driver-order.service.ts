@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { OrderStatus, Prisma } from '@prisma/client';
+import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DriverRealtimeService } from '../drivers/driver-realtime.service';
 import { canTransition } from '../orders/order-status.rules';
@@ -8,6 +8,7 @@ import { recordOrderEvent } from '../orders/order-events';
 import { OrderRealtimeService } from '../orders/order-realtime.service';
 import { OrdersService } from '../orders/orders.service';
 import { SettingsService } from '../settings/settings.service';
+import { releaseDriver } from './dispatch-assignment';
 import { ACTIVE_ORDER_STATUSES } from './dispatch-candidates.service';
 import { CancelReason, STEP_TARGET, StatusStep } from './dispatch-callback';
 import { DispatchRoundService } from './dispatch-round.service';
@@ -41,36 +42,41 @@ export class DriverOrderService {
   async advance(driver: DriverActor, orderId: string, step: StatusStep): Promise<StepOutcome> {
     const order = await this.ownedOrder(driver.id, orderId);
     if ('reason' in order) return order;
-    const target = STEP_TARGET[step];
-    const base = { ok: true as const, orderId, dailyNumber: order.dailyNumber };
-    if (order.status === target) return { ...base, status: target, changed: false };
-    if (
-      !canTransition(order.status, target) ||
-      !ACTIVE_ORDER_STATUSES.includes(order.status as 'ASSIGNED')
-    ) {
-      return { ok: false, reason: 'STALE' };
-    }
-
-    const moved = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.order.updateMany({
-        where: { id: orderId, driverId: driver.id, status: order.status },
-        data: { status: target, statusChangedAt: new Date() },
-      });
-      if (count === 0) return false;
-      await recordOrderEvent(tx, {
-        orderId,
-        fromStatus: order.status,
-        toStatus: target,
-        actorType: 'DRIVER',
-        actorId: driver.id,
-        note: STEP_NOTE[step],
-      });
-      if (target === 'COMPLETED') await this.freeDriver(tx, driver.id);
-      return true;
+    return this.moveStep({
+      orderId,
+      order,
+      driverId: driver.id,
+      target: STEP_TARGET[step],
+      actor: { type: 'DRIVER', id: driver.id, name: driver.name },
+      note: STEP_NOTE[step],
     });
-    if (!moved) return { ok: false, reason: 'STALE' };
-    await this.publish(orderId, order.status, driver, target === 'COMPLETED');
-    return { ...base, status: target, changed: true };
+  }
+
+  /**
+   * Admin menjalankan langkah atas nama driver (FR-DSP-07, mis. HP driver mati). Aturan dan hasilnya sama dengan
+   * tombol driver; yang berbeda hanya pelaku di riwayat dan alasan yang wajib dicatat.
+   */
+  async advanceByAdmin(
+    admin: DriverActor,
+    orderId: string,
+    step: StatusStep,
+    reason: string,
+  ): Promise<StepOutcome & { driverId?: string }> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { status: true, dailyNumber: true, driverId: true },
+    });
+    if (!order) return { ok: false, reason: 'NOT_FOUND' };
+    if (!order.driverId) return { ok: false, reason: 'STALE' };
+    const outcome = await this.moveStep({
+      orderId,
+      order,
+      driverId: order.driverId,
+      target: STEP_TARGET[step],
+      actor: { type: 'ADMIN', id: admin.id, name: admin.name },
+      note: `${STEP_NOTE[step]} (atas nama driver oleh admin: ${reason})`,
+    });
+    return { ...outcome, driverId: order.driverId };
   }
 
   /** Driver membatalkan sebelum ON_TRIP: order kembali mencari driver dengan ronde baru, driver ini dikecualikan. */
@@ -93,7 +99,7 @@ export class DriverOrderService {
         actorId: driver.id,
         note: `Dibatalkan driver (${cancelReasonText(reason)})`,
       });
-      await this.freeDriver(tx, driver.id);
+      await releaseDriver(tx, driver.id);
       return true;
     });
     if (!moved) return { ok: false, reason: 'STALE' };
@@ -124,6 +130,46 @@ export class DriverOrderService {
     });
   }
 
+  private async moveStep(input: {
+    orderId: string;
+    order: { status: OrderStatus; dailyNumber: number };
+    driverId: string;
+    target: OrderStatus;
+    actor: { type: 'DRIVER' | 'ADMIN'; id: string; name: string };
+    note: string;
+  }): Promise<StepOutcome> {
+    const { orderId, order, driverId, target, actor } = input;
+    const base = { ok: true as const, orderId, dailyNumber: order.dailyNumber };
+    if (order.status === target) return { ...base, status: target, changed: false };
+    if (
+      !canTransition(order.status, target) ||
+      !ACTIVE_ORDER_STATUSES.includes(order.status as 'ASSIGNED')
+    ) {
+      return { ok: false, reason: 'STALE' };
+    }
+
+    const moved = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: orderId, driverId, status: order.status },
+        data: { status: target, statusChangedAt: new Date() },
+      });
+      if (count === 0) return false;
+      await recordOrderEvent(tx, {
+        orderId,
+        fromStatus: order.status,
+        toStatus: target,
+        actorType: actor.type,
+        actorId: actor.id,
+        note: input.note,
+      });
+      if (target === 'COMPLETED') await releaseDriver(tx, driverId);
+      return true;
+    });
+    if (!moved) return { ok: false, reason: 'STALE' };
+    await this.publish(orderId, order.status, actor, target === 'COMPLETED', driverId);
+    return { ...base, status: target, changed: true };
+  }
+
   private async ownedOrder(
     driverId: string,
     orderId: string,
@@ -139,31 +185,18 @@ export class DriverOrderService {
     return order;
   }
 
-  /** Driver selesai atau mundur: BUSY → READY di zonanya (OFF bila zona tidak diketahui, sesuai CHECK database). */
-  private async freeDriver(tx: Prisma.TransactionClient, driverId: string): Promise<void> {
-    const now = new Date();
-    const driver = await tx.driver.findUnique({
-      where: { id: driverId },
-      select: { zoneId: true },
-    });
-    await tx.driver.updateMany({
-      where: { id: driverId, workStatus: 'BUSY' },
-      data: driver?.zoneId
-        ? { workStatus: 'READY', readySince: now, lastActivityAt: now }
-        : { workStatus: 'OFF', readySince: null, lastActivityAt: now },
-    });
-  }
-
+  /** `actor` adalah pelaku di event realtime (driver atau admin); `driverId` driver yang statusnya ikut berubah. */
   private async publish(
     orderId: string,
     from: OrderStatus,
-    driver: DriverActor,
+    actor: { id: string; name: string },
     driverChanged: boolean,
+    driverId: string = actor.id,
   ): Promise<void> {
-    this.orderRealtime.updated(await this.orders.getDetail(orderId), { from, actor: driver });
+    this.orderRealtime.updated(await this.orders.getDetail(orderId), { from, actor });
     if (!driverChanged) return;
     const row = await this.prisma.driver.findUnique({
-      where: { id: driver.id },
+      where: { id: driverId },
       select: { id: true, workStatus: true, zoneId: true, readySince: true, lastActivityAt: true },
     });
     if (row) this.drivers.statusChanged(row);
