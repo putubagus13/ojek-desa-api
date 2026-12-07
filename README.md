@@ -71,6 +71,7 @@ Jika ada yang salah, aplikasi berhenti dan menyebut nama variabelnya (nilainya t
 | `TRUST_PROXY`                                           | Jumlah reverse proxy tepercaya (`false`, `true`, atau angka). Wajib diisi benar di belakang proxy agar rate limit dan audit memakai IP asli |
 | `RATE_LIMIT_PER_MINUTE` / `LOGIN_RATE_LIMIT_PER_MINUTE` | Batas request per IP per menit (bawaan 120 / 20)                                                                                            |
 | `ROUTING_PROVIDER` / `ROUTING_BASE_URL`                 | Layanan rute untuk jarak antar patokan (bawaan: OSRM demo publik; **pasang sendiri untuk production**, lihat runbook)                       |
+| `JWT_ELEVATION_SECRET`                                  | Opsional: kunci khusus elevation token (minimal 32 karakter). Bila kosong diturunkan dari `JWT_ACCESS_SECRET`                               |
 | `SEED_MASTER_DATA_FILE`                                 | Opsional: lokasi berkas data master untuk seed (bawaan `prisma/seed-data/master-data.json`)                                                 |
 | `SEED_OWNER_USERNAME` / `SEED_OWNER_PASSWORD`           | Hanya dibaca `prisma db seed`                                                                                                               |
 
@@ -214,6 +215,28 @@ Driver bisa membatalkan sebelum `ON_TRIP` (tombol per alasan): order dicarikan d
 Konfigurasi: `TELEGRAM_ORDER_GROUP_ID` (id supergrup `-100…`; bot harus admin; matikan izin anggota mengirim pesan), `QUEUE_PREFIX` (opsional). Tanpa bot atau grup, dispatch menjawab `503`.
 
 Perintah driver di chat pribadi: `/menu`, `/order` (order berjalan dan ringkasan hari ini), `/bantuan`.
+
+## Dispatch manual dan Kunci Dispatch
+
+Cadangan bila bot bermasalah (FR-DSP-04..10). Memilih driver sendiri adalah aksi sensitif, jadi dilindungi **Kunci Dispatch**.
+
+1. User berhak (OWNER, atau ADMIN dengan `canManualDispatch` dan shift aktif) mengatur PIN 6 digit: `PUT /auth/dispatch-key` `{ password, newPin }`. OWNER bisa mereset PIN orang lain: `PUT /users/:id/dispatch-key`.
+2. Sebelum aksi manual: `POST /auth/elevate` `{ pin }` → `{ elevationToken, expiresAt }`. Kirim di header `X-Elevation-Token` (simpan di memori frontend, bukan localStorage). Token berlaku 10 menit (`auth.elevationMinutes`) dan tidak memperpanjang sesi login.
+3. 5 PIN salah dalam 15 menit mengunci kunci 15 menit; OWNER mendapat event `auth.dispatch_key_locked`. Mengubah PIN, mencabut izin, atau shift berakhir mematikan token yang beredar.
+
+| Endpoint                     | Elevation | Fungsi                                                                       |
+| ---------------------------- | --------- | ---------------------------------------------------------------------------- |
+| `GET /orders/:id/candidates` | tidak     | Driver `READY` terurut menurut aturan dispatch                               |
+| `POST /orders/:id/assign`    | ya        | Menetapkan driver pada order `CONFIRMED`/`WAITING_DRIVER`                    |
+| `POST /orders/:id/take-over` | ya        | Mengambil alih order yang sedang dalam ronde otomatis (ronde dibatalkan)     |
+| `POST /orders/:id/reassign`  | ya        | Mengganti driver sebelum `ON_TRIP`; driver lama dibebaskan                   |
+| `POST /orders/:id/status`    | ya        | Memajukan status atas nama driver (`HEADING_PICKUP`, `ON_TRIP`, `COMPLETED`) |
+| `GET /dispatch/mode`         | tidak     | Mode global + keadaan bot untuk banner                                       |
+| `PUT /dispatch/mode`         | ya, OWNER | Mengubah mode global (`AUTO` / `MANUAL`)                                     |
+
+Semua aksi manual wajib `reason` (3–200 karakter), tercatat di audit log (`elevated: true`), dan memakai `assignDriver()` yang sama dengan dispatch otomatis. Mode global hanya default dan banner: tidak berpindah sendiri saat bot bermasalah, dan dispatch otomatis tetap bisa dipakai.
+
+**Lupa PIN / kunci terkunci:** lihat bagian "Kunci Dispatch" di `../ojek-desa-docs/runbook.md`.
 
 ## Pemecahan masalah
 

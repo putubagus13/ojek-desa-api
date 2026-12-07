@@ -7,6 +7,31 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
+Sprint S6: dispatch manual dan Kunci Dispatch.
+
+### Added
+
+- **Kunci Dispatch** (FR-AUTH-06..08): PIN 6 digit (argon2, terpisah dari password; PIN lemah seperti `123456` atau `111111` ditolak). `PUT /auth/dispatch-key` mengatur PIN sendiri (butuh password), `PUT /users/:id/dispatch-key` mereset PIN user lain (OWNER). `GET /auth/me` memuat `dispatchKey: { set, lockedUntil }`.
+- **`POST /auth/elevate`**: menukar PIN dengan _elevation token_ (JWT HS256, scope `dispatch:manual`, berlaku `auth.elevationMinutes`, bawaan 10 menit) yang dikirim di header `X-Elevation-Token`. Hak: OWNER, atau ADMIN dengan `canManualDispatch` dan shift aktif. 5 PIN salah dalam 15 menit mengunci kunci 15 menit (hitungan dalam transaksi dengan row lock) dan mengirim event `auth.dispatch_key_locked` ke OWNER. Token mati bila PIN diubah, izin dicabut, atau kunci terkunci.
+- **`@RequireElevation()` + `ElevationGuard`** (guard global terakhir, fail-closed). Aksi yang lewat guard ini ditandai `elevated` di audit log beserta `elevationId`.
+- **Dispatch manual** (FR-DSP-01, 02, 04..10): `GET /orders/:id/candidates` (daftar driver `READY` terurut menurut `rankCandidates`, tanpa elevation); `POST /orders/:id/assign`, `take-over`, `reassign`, dan `status` (wajib elevation + `reason`). `take-over` membatalkan ronde otomatis yang sedang terbuka dan menghapus job-nya; `reassign` menukar driver tanpa celah (driver lama dibebaskan, driver baru diklaim, dua event riwayat); `status` memajukan status atas nama driver (`HEADING_PICKUP`, `ON_TRIP`, `COMPLETED`).
+- **Mode dispatch global**: `GET /dispatch/mode` (semua peran; mode, siapa dan kapan mengubah, keadaan bot `health` + `lastError` untuk banner) dan `PUT /dispatch/mode` (hanya OWNER, wajib elevation dan alasan). Mode hanya default dan banner; mode tidak berpindah sendiri saat bot bermasalah dan dispatch otomatis tetap bisa dipakai.
+- **Realtime**: room `OWNER_ROOM`; event `auth.dispatch_key_locked` (OWNER) dan `dispatch.mode_changed` (semua peran dashboard).
+- Env baru: `JWT_ELEVATION_SECRET` (opsional, minimal 32 karakter; bila kosong diturunkan dari `JWT_ACCESS_SECRET`, tetap terpisah sehingga access token tidak bisa dipakai sebagai elevation token). Kode error baru: `DISPATCH_KEY_INVALID/LOCKED/NOT_SET/NOT_ALLOWED/WEAK`, `ELEVATION_REQUIRED/INVALID/EXPIRED`, `DISPATCH_ROUND_OPEN`, `DISPATCH_NO_OPEN_ROUND`, `DISPATCH_SAME_DRIVER`, `DRIVER_NOT_AVAILABLE`.
+
+### Changed
+
+- `assignDriver()` dan `releaseDriver()` diekstrak ke `dispatch-assignment.ts` dan dipakai bersama oleh dispatch otomatis, manual, dan bot (satu jalur penetapan atomik, sesuai CLAUDE.md).
+- Redaksi audit kini juga menyamarkan `pin`, `newPin`, `currentPin`, dan `oldPin`.
+- `TelegramService` menyimpan `lastError` (alasan gagal kirim terakhir, tanpa token) untuk banner.
+
+### Notes
+
+- Mode global belum mengubah perilaku tombol di dashboard; itu urusan frontend (banner dan default tombol).
+- Dispatch otomatis order terjadwal (FR-ORD-10), job idle, dan jam tutup menyusul di S7.
+
 ## [0.6.0] - 2026-12-07
 
 Sprint S5: dispatch otomatis.
