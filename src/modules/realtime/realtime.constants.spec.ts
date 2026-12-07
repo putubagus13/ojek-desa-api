@@ -1,9 +1,20 @@
 import { Role } from '@prisma/client';
-import { DRIVERS_ROOM, ORDERS_ROOM, ROOM_OF_EVENT, roomsOfRole } from './realtime.constants';
+import {
+  DRIVERS_ROOM,
+  ORDERS_ROOM,
+  OWNER_ROOM,
+  ROOM_OF_EVENT,
+  roomsOfRole,
+} from './realtime.constants';
 
 describe('roomsOfRole', () => {
+  it('hanya OWNER yang masuk room pemberitahuan keamanan', () => {
+    expect(roomsOfRole(Role.ADMIN)).not.toContain(OWNER_ROOM);
+    expect(roomsOfRole(Role.COORDINATOR)).not.toContain(OWNER_ROOM);
+  });
+
   it('OWNER dan ADMIN menerima event order dan driver', () => {
-    expect(roomsOfRole(Role.OWNER)).toEqual([ORDERS_ROOM, DRIVERS_ROOM]);
+    expect(roomsOfRole(Role.OWNER)).toEqual([ORDERS_ROOM, DRIVERS_ROOM, OWNER_ROOM]);
     expect(roomsOfRole(Role.ADMIN)).toEqual([ORDERS_ROOM, DRIVERS_ROOM]);
   });
 

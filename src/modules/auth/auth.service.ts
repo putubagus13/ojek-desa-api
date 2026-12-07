@@ -11,6 +11,7 @@ import { AccessTokenResult, LoginResult, MeResult, UserProfile } from './dto/aut
 import { LoginAttemptsService } from './login-attempts.service';
 import { loginAttemptKey } from './login-throttle.rules';
 import { PasswordService } from './password.service';
+import { DispatchKeyService } from './dispatch-key.service';
 import { canUseManualDispatch } from './permissions.rules';
 import { decideRefresh } from './refresh-token.rules';
 import { generateRefreshToken, hashToken, refreshTokenExpiry } from './token.utils';
@@ -32,6 +33,7 @@ export class AuthService {
     private readonly attempts: LoginAttemptsService,
     private readonly audit: AuditService,
     private readonly shifts: ShiftsService,
+    private readonly dispatchKeys: DispatchKeyService,
   ) {}
 
   /**
@@ -105,8 +107,14 @@ export class AuthService {
     return {
       user: toProfile(user),
       permissions: { canManualDispatch: canUseManualDispatch(user) },
+      dispatchKey: await this.keyState(user.id),
       activeShift: await this.shifts.activeFor(user.id),
     };
+  }
+
+  private async keyState(userId: string): Promise<MeResult['dispatchKey']> {
+    const state = await this.dispatchKeys.stateOf(userId);
+    return { set: state.set, lockedUntil: state.lockedUntil?.toISOString() ?? null };
   }
 
   /** Untuk user yang tidak ada, tetap menghabiskan waktu verifikasi agar respons tidak bisa dibedakan. */

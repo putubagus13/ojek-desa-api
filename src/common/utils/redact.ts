@@ -6,10 +6,10 @@ const MAX_DEPTH = 6;
 const MAX_STRING_LENGTH = 500;
 
 /**
- * Nama field yang nilainya disensor. `pin` dicocokkan persis (bukan potongan kata) supaya
- * field seperti `shippingNote` tidak ikut tersensor.
+ * Nama field yang nilainya disensor. `pin` (juga `newPin`, `currentPin`) dicocokkan persis, bukan
+ * sebagai potongan kata, supaya field seperti `shippingNote` tidak ikut tersensor.
  */
-const SENSITIVE_KEY = /password|passwd|secret|token|hash|^pin$/i;
+const SENSITIVE_KEY = /password|passwd|secret|token|hash|^(new|current|old)?pin$/i;
 
 /** Nomor telepon/WhatsApp: disamarkan sebagian (`62812****789`) agar audit tetap bisa ditelusuri tanpa membuka nomor utuh. */
 const PHONE_KEY = /phone|whatsapp|^wa$/i;

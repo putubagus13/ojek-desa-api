@@ -4,6 +4,7 @@ import { APP_GUARD, APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { ElevationGuard } from './modules/auth/elevation.guard';
 import { ActiveShiftGuard } from './common/guards/active-shift.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -92,6 +93,7 @@ const reflector = new Reflector();
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: ActiveShiftGuard },
+    { provide: APP_GUARD, useClass: ElevationGuard },
     // Urutan interceptor penting: yang didaftarkan lebih dulu membungkus yang berikutnya. Envelope
     // harus di luar agar AuditInterceptor melihat hasil mentah handler (mis. `result.id`).
     { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },

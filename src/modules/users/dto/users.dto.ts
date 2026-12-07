@@ -64,6 +64,11 @@ const listUsersQuerySchema = paginationQuerySchema.extend({
   }),
 });
 
+import { pinField } from '../../auth/dto/auth.dto';
+
+const resetDispatchKeySchema = z.strictObject({ pin: pinField });
+export class ResetDispatchKeyBodyDto extends createZodDto(resetDispatchKeySchema) {}
+
 export class CreateUserBodyDto extends createZodDto(createUserBodySchema) {}
 export class UpdateUserBodyDto extends createZodDto(updateUserBodySchema) {}
 export class ResetPasswordBodyDto extends createZodDto(resetPasswordBodySchema) {}

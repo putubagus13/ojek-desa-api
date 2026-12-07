@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Put, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Role } from '@prisma/client';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -10,7 +12,9 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { SkipAudit } from '../../common/decorators/audit.decorator';
+import { Audit, SkipAudit } from '../../common/decorators/audit.decorator';
+import { RequireActiveShift } from '../../common/decorators/require-active-shift.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { EmptyResponseDto } from '../../common/dto/empty-response.dto';
@@ -21,6 +25,10 @@ import { REFRESH_COOKIE_NAME } from './auth.constants';
 import { invalidRefreshToken } from './auth.errors';
 import { AuthService } from './auth.service';
 import {
+  ElevateBodyDto,
+  ElevationResponseDto,
+  ElevationResult,
+  SetDispatchKeyBodyDto,
   AccessTokenResult,
   LoginBodyDto,
   LoginResponseDto,
@@ -29,6 +37,7 @@ import {
   MeResult,
   RefreshResponseDto,
 } from './dto/auth.dto';
+import { DispatchKeyService } from './dispatch-key.service';
 import { LoginRateLimit } from './login-rate-limit.decorator';
 import { clearRefreshCookieOptions, refreshCookieOptions } from './refresh-cookie';
 
@@ -42,6 +51,7 @@ export class AuthController {
 
   constructor(
     private readonly auth: AuthService,
+    private readonly dispatchKeys: DispatchKeyService,
     config: ConfigService<Env, true>,
   ) {
     this.isProduction = config.get('NODE_ENV', { infer: true }) === 'production';
@@ -127,5 +137,57 @@ export class AuthController {
   @ApiOkResponse({ type: MeResponseDto, description: 'Profil dan izin' })
   me(@CurrentUser() user: AuthenticatedUser): Promise<MeResult> {
     return this.auth.me(user);
+  }
+
+  @Roles(Role.OWNER, Role.ADMIN)
+  @RequireActiveShift()
+  @LoginRateLimit()
+  @Audit('auth.elevate', 'User')
+  @Post('elevate')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Buka Kunci Dispatch (elevation token)',
+    description:
+      'Menukar PIN 6 digit dengan elevation token (scope `dispatch:manual`, berlaku `auth.elevationMinutes`, bawaan 10 menit). ' +
+      'Kirim token di header `X-Elevation-Token` pada aksi dispatch manual; simpan hanya di memori klien. ' +
+      'Hanya OWNER atau ADMIN berizin dispatch manual (ADMIN juga harus sedang bertugas). 5 kali PIN salah mengunci ' +
+      'kunci 15 menit dan OWNER mendapat event `auth.dispatch_key_locked`.',
+  })
+  @ApiOkResponse({ type: ElevationResponseDto })
+  @ApiForbiddenResponse({
+    description:
+      'PIN salah (`DISPATCH_KEY_INVALID`, `details.attemptsLeft`) atau tanpa izin (`DISPATCH_KEY_NOT_ALLOWED`)',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Kunci terkunci (`DISPATCH_KEY_LOCKED`, `details.retryAfterSeconds`)',
+  })
+  elevate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: ElevateBodyDto,
+    @Req() req: Request,
+  ): Promise<ElevationResult> {
+    return this.dispatchKeys.elevate(user, body.pin, req.ip);
+  }
+
+  @Roles(Role.OWNER, Role.ADMIN)
+  @LoginRateLimit()
+  @Audit('auth.dispatch_key_set', 'User')
+  @Put('dispatch-key')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Atur atau ganti Kunci Dispatch sendiri',
+    description:
+      'Butuh password akun. PIN 6 digit, PIN sepele (`123456`, `111111`, …) ditolak. Mengganti PIN langsung mematikan ' +
+      'elevation token yang sedang berlaku. Hanya akun berizin dispatch manual.',
+  })
+  @ApiOkResponse({ type: EmptyResponseDto })
+  async setDispatchKey(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: SetDispatchKeyBodyDto,
+  ): Promise<null> {
+    await this.dispatchKeys.setOwn(user, body.password, body.newPin);
+    return null;
   }
 }

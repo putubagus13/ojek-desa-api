@@ -7,7 +7,7 @@ import { AuditEntry, AuditService } from '../../modules/audit/audit.service';
 import { AUDIT_KEY, AuditMetadata } from '../decorators/audit.decorator';
 import { redactSensitive } from '../utils/redact';
 
-type AuditableRequest = Request & { user?: { id: string } };
+type AuditableRequest = Request & { user?: { id: string }; elevation?: { id: string } };
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const UNKNOWN_ENTITY = 'unknown';
@@ -40,6 +40,8 @@ function buildData(
   const data = {
     ...(body === undefined ? {} : { body: redactSensitive(body) }),
     ...(before === undefined ? {} : { before: redactSensitive(before) }),
+    // Aksi yang dibuka dengan Kunci Dispatch menyimpan id elevation-nya (PRD 7.3).
+    ...(request.elevation ? { elevationId: request.elevation.id } : {}),
   };
   return Object.keys(data).length > 0 ? data : undefined;
 }
@@ -120,6 +122,7 @@ export class AuditInterceptor implements NestInterceptor {
       entity: metadata?.entity ?? deriveEntity(routePath),
       entityId: extractEntityId(request, result),
       reason: isRecord(body) && typeof body.reason === 'string' ? body.reason : null,
+      elevated: request.elevation !== undefined,
       data: buildData(request, store.before),
       ip: request.ip,
     };

@@ -53,6 +53,13 @@ export interface DispatchNoDriverPayload {
   orderId: string;
 }
 
+/** Kunci Dispatch seseorang terkunci karena PIN salah berulang (FR-AUTH-08); hanya untuk OWNER. */
+export interface DispatchKeyLockedPayload {
+  userId: string;
+  username: string;
+  lockedUntil: string;
+}
+
 export interface BotHealthPayload {
   healthy: boolean;
   lastError?: string;
@@ -71,6 +78,7 @@ export interface RealtimeEvents {
   'dispatch.interest_added': DispatchInterestPayload;
   'dispatch.assigned': DispatchAssignedPayload;
   'dispatch.no_driver': DispatchNoDriverPayload;
+  'auth.dispatch_key_locked': DispatchKeyLockedPayload;
   'bot.health': BotHealthPayload;
 }
 

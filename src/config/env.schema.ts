@@ -91,6 +91,10 @@ export const envSchema = z
     ),
     // Awalan kunci Redis antrean; bedakan per lingkungan bila berbagi satu Redis.
     QUEUE_PREFIX: z.string().min(1).default(DEFAULT_QUEUE_PREFIX),
+    // Secret elevation token (Kunci Dispatch). Kosong → dipakai kunci turunan dari JWT_ACCESS_SECRET.
+    JWT_ELEVATION_SECRET: optionalEnv(
+      z.string().min(MIN_SECRET_LENGTH, { message: `minimal ${MIN_SECRET_LENGTH} karakter` }),
+    ),
     // Folder berkas unggahan (foto driver). Relatif terhadap tempat aplikasi dijalankan; di production pakai volume yang dibackup.
     UPLOAD_DIR: z.string().min(1).default(DEFAULT_UPLOAD_DIR),
     RATE_LIMIT_PER_MINUTE: positiveInt(DEFAULT_RATE_LIMIT_PER_MINUTE),

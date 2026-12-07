@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -28,12 +29,14 @@ import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import {
   CreateUserBodyDto,
   ListUsersQueryDto,
+  ResetDispatchKeyBodyDto,
   ResetPasswordBodyDto,
   UpdateUserBodyDto,
   UserItem,
   UserListResponseDto,
   UserResponseDto,
 } from './dto/users.dto';
+import { DispatchKeyService } from '../auth/dispatch-key.service';
 import { UsersService } from './users.service';
 
 /** Kelola akun dashboard (FR-AUTH-05). Hanya OWNER. */
@@ -42,7 +45,10 @@ import { UsersService } from './users.service';
 @Roles(Role.OWNER)
 @Controller('users')
 export class UsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly dispatchKeys: DispatchKeyService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -88,6 +94,25 @@ export class UsersController {
     @Body() body: UpdateUserBodyDto,
   ): Promise<UserItem> {
     return this.users.update(actor, id, body);
+  }
+
+  @Put(':id/dispatch-key')
+  @HttpCode(HttpStatus.OK)
+  @Audit('user.dispatch_key_reset', 'User')
+  @ApiOperation({
+    summary: 'Atur atau reset Kunci Dispatch user',
+    description:
+      'OWNER menentukan PIN 6 digit (PIN sepele ditolak) untuk OWNER atau ADMIN berizin dispatch manual. Menghapus kunci ' +
+      'terkunci dan hitungan salah, dan mematikan elevation token lama. Pemilik sebaiknya menggantinya sendiri lewat `PUT /auth/dispatch-key`.',
+  })
+  @ApiOkResponse({ type: EmptyResponseDto })
+  @ApiNotFoundResponse({ description: 'User tidak ada (`USER_NOT_FOUND`)' })
+  async resetDispatchKey(
+    @Param('id') id: string,
+    @Body() body: ResetDispatchKeyBodyDto,
+  ): Promise<null> {
+    await this.dispatchKeys.reset(id, body.pin);
+    return null;
   }
 
   @Post(':id/reset-password')

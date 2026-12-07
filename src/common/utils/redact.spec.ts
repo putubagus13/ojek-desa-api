@@ -16,6 +16,17 @@ describe('redactSensitive', () => {
     });
   });
 
+  it('menyensor PIN Kunci Dispatch dalam bentuk pin, newPin, dan currentPin', () => {
+    expect(
+      redactSensitive({ pin: '483920', newPin: '135790', currentPin: '246801', note: 'ok' }),
+    ).toEqual({
+      pin: '[REDACTED]',
+      newPin: '[REDACTED]',
+      currentPin: '[REDACTED]',
+      note: 'ok',
+    });
+  });
+
   it('tidak menyensor field biasa yang kebetulan mengandung huruf "pin"', () => {
     expect(redactSensitive({ shippingNote: 'depan', spinner: 1 })).toEqual({
       shippingNote: 'depan',

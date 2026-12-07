@@ -176,6 +176,26 @@ describe('validateEnv (bot Telegram dan unggahan)', () => {
   });
 });
 
+describe('validateEnv (secret elevation)', () => {
+  it('opsional: kosong atau tidak diisi berarti memakai kunci turunan', () => {
+    expect(validateEnv(VALID_ENV).JWT_ELEVATION_SECRET).toBeUndefined();
+    expect(
+      validateEnv({ ...VALID_ENV, JWT_ELEVATION_SECRET: '' }).JWT_ELEVATION_SECRET,
+    ).toBeUndefined();
+  });
+
+  it('bila diisi minimal 32 karakter, tanpa membocorkan nilainya saat ditolak', () => {
+    const secret = 'cukup-panjang-untuk-elevation-abcdef';
+
+    expect(validateEnv({ ...VALID_ENV, JWT_ELEVATION_SECRET: secret }).JWT_ELEVATION_SECRET).toBe(
+      secret,
+    );
+    const act = (): unknown => validateEnv({ ...VALID_ENV, JWT_ELEVATION_SECRET: 'pendek-sekali' });
+    expect(act).toThrow(/JWT_ELEVATION_SECRET/);
+    expect(act).not.toThrow(/pendek-sekali/);
+  });
+});
+
 describe('validateEnv', () => {
   it('menerima env yang valid dan mengubah PORT menjadi angka', () => {
     const env = validateEnv(VALID_ENV);
