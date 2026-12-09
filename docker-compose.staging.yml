@@ -73,11 +73,14 @@ services:
       redis:
         condition: service_healthy
 
-  # Layanan routing untuk jarak antar patokan (ROUTING_BASE_URL=http://osrm:5000). Datanya dibuat
-  # dulu dengan scripts/osrm-prepare.sh; tanpa folder osrm-data/ container ini berhenti berulang,
-  # tetapi API tetap hidup (jarak yang sudah ada tidak berubah). Port hanya untuk uji dari host.
+  # CADANGAN untuk jarak antar patokan bila gateway peta (ROUTING_PROVIDER=maps) tidak dipakai. Tidak
+  # menyala secara bawaan; jalankan dengan `--profile osrm` dan isi ROUTING_PROVIDER=osrm,
+  # ROUTING_BASE_URL=http://osrm:5000. Datanya dibuat dulu dengan scripts/osrm-prepare.sh; tanpa folder
+  # osrm-data/ container ini berhenti berulang, tetapi API tetap hidup (jarak yang ada tidak berubah).
+  # Port hanya untuk uji dari host.
   osrm:
     image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v26.11.0-debian}
+    profiles: ['osrm']
     restart: unless-stopped
     command: osrm-routed --algorithm mld --max-table-size 100 /data/peta.osrm
     ports:

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROUTING_COORDINATE_DECIMALS } from './routing.constants';
 
 export interface RoutePoint {
   lat: number;
@@ -8,7 +9,21 @@ export interface RoutePoint {
 /** Respons layanan routing tidak bisa dipakai (rusak, kode galat, atau bentuknya tak sesuai). */
 export class RoutingError extends Error {}
 
-const COORDINATE_DECIMALS = 6;
+/**
+ * Memastikan matriks persegi N×N sesuai jumlah titik yang diminta, lalu membulatkan ke meter bulat.
+ * Dipakai bersama oleh semua provider; `null` (tidak terhubung) dipertahankan.
+ * @throws RoutingError bila ukurannya tidak sesuai.
+ */
+export function toMeterMatrix(
+  distances: (number | null)[][],
+  expectedCount: number,
+): (number | null)[][] {
+  const squareOfExpectedSize =
+    distances.length === expectedCount && distances.every((row) => row.length === expectedCount);
+  if (!squareOfExpectedSize) throw new RoutingError('Ukuran matriks jarak tidak sesuai');
+
+  return distances.map((row) => row.map((meters) => (meters === null ? null : Math.round(meters))));
+}
 
 const tableResponseSchema = z.object({
   code: z.literal('Ok'),
@@ -24,7 +39,7 @@ export function buildTableUrl(baseUrl: string, points: RoutePoint[]): string {
   const coordinates = points
     .map(
       (point) =>
-        `${point.lng.toFixed(COORDINATE_DECIMALS)},${point.lat.toFixed(COORDINATE_DECIMALS)}`,
+        `${point.lng.toFixed(ROUTING_COORDINATE_DECIMALS)},${point.lat.toFixed(ROUTING_COORDINATE_DECIMALS)}`,
     )
     .join(';');
   return `${baseUrl.replace(/\/+$/, '')}/table/v1/driving/${coordinates}?annotations=distance`;
@@ -39,10 +54,5 @@ export function parseTableResponse(body: unknown, expectedCount: number): (numbe
   const parsed = tableResponseSchema.safeParse(body);
   if (!parsed.success) throw new RoutingError('Respons routing tidak dikenali');
 
-  const { distances } = parsed.data;
-  const squareOfExpectedSize =
-    distances.length === expectedCount && distances.every((row) => row.length === expectedCount);
-  if (!squareOfExpectedSize) throw new RoutingError('Ukuran matriks jarak tidak sesuai');
-
-  return distances.map((row) => row.map((meters) => (meters === null ? null : Math.round(meters))));
+  return toMeterMatrix(parsed.data.distances, expectedCount);
 }

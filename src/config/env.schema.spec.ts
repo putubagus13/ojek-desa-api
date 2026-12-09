@@ -81,6 +81,22 @@ describe('validateEnv (routing)', () => {
     expect(env.ROUTING_BASE_URL).toBe('http://osrm:5000');
   });
 
+  it('menerima provider maps (gateway peta sendiri)', () => {
+    const env = validateEnv({
+      ...VALID_ENV,
+      ROUTING_PROVIDER: 'maps',
+      ROUTING_BASE_URL: 'https://maps.example',
+    });
+
+    expect(env.ROUTING_PROVIDER).toBe('maps');
+  });
+
+  it('tidak punya pilihan mode: mode motor tetap di kode, ROUTING_MODE=car tidak berpengaruh', () => {
+    const env = validateEnv({ ...VALID_ENV, ROUTING_PROVIDER: 'maps', ROUTING_MODE: 'car' });
+
+    expect(env).not.toHaveProperty('ROUTING_MODE');
+  });
+
   it.each(['ors', 'google', ''])(
     'menolak ROUTING_PROVIDER yang belum didukung: "%s"',
     (provider) => {

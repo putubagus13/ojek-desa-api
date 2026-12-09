@@ -64,8 +64,8 @@ export const envSchema = z
         message: 'harus "true", "false", atau angka jumlah proxy tepercaya',
       })
       .transform(parseTrustProxy),
-    // ORS (OpenRouteService) ada di PRD tetapi baru dipasang bila dibutuhkan.
-    ROUTING_PROVIDER: z.enum(['osrm']).default('osrm'),
+    // `maps` = gateway peta sendiri (ADR-0024), `osrm` = OSRM (cadangan). ORS ada di PRD tetapi belum dipasang.
+    ROUTING_PROVIDER: z.enum(['osrm', 'maps']).default('osrm'),
     ROUTING_BASE_URL: z.url({ protocol: /^https?$/ }).default(DEFAULT_ROUTING_BASE_URL),
     // Bot Telegram driver. Tanpa token, bot nonaktif (API tetap jalan; berguna untuk test dan dev tanpa bot).
     TELEGRAM_BOT_TOKEN: optionalEnv(

@@ -5,7 +5,7 @@ Dibangun dengan NestJS + TypeScript (strict), Prisma + PostgreSQL, dan Redis.
 
 - Kebutuhan produk: [`../ojek-desa-docs/PRD.md`](../ojek-desa-docs/PRD.md)
 - Aturan kode: [`CLAUDE.md`](CLAUDE.md) dan [`../CLAUDE.md`](../CLAUDE.md)
-- Status: versi **0.8.0**, Sprint **S0–S7** selesai (auth, data master, order, bot driver, dispatch otomatis dan manual, laporan, operasional). Berikutnya: frontend dan rilis produksi.
+- Status: versi **0.9.0**, Sprint **S0–S7** selesai (auth, data master, order, bot driver, dispatch otomatis dan manual, laporan, operasional). Berikutnya: frontend dan rilis produksi.
 
 ## Prasyarat
 
@@ -59,21 +59,21 @@ Sebelum membuat PR: `pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e`.
 Semua variabel ada di [`.env.example`](.env.example) dan divalidasi dengan zod saat start.
 Jika ada yang salah, aplikasi berhenti dan menyebut nama variabelnya (nilainya tidak ditampilkan).
 
-| Variabel                                                | Keterangan                                                                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                              | `development` / `test` / `production`                                                                                                       |
-| `PORT`                                                  | Port HTTP (bawaan 3000)                                                                                                                     |
-| `APP_URL`                                               | URL frontend                                                                                                                                |
-| `DATABASE_URL`                                          | Koneksi PostgreSQL                                                                                                                          |
-| `REDIS_URL`                                             | Koneksi Redis                                                                                                                               |
-| `LOG_LEVEL`                                             | `fatal` ... `trace` / `silent` (bawaan `info`)                                                                                              |
-| `JWT_ACCESS_SECRET`                                     | Kunci access token, minimal 32 karakter acak (`openssl rand -base64 48`). Nilai contoh `change-me…` ditolak di production                   |
-| `TRUST_PROXY`                                           | Jumlah reverse proxy tepercaya (`false`, `true`, atau angka). Wajib diisi benar di belakang proxy agar rate limit dan audit memakai IP asli |
-| `RATE_LIMIT_PER_MINUTE` / `LOGIN_RATE_LIMIT_PER_MINUTE` | Batas request per IP per menit (bawaan 120 / 20)                                                                                            |
-| `ROUTING_PROVIDER` / `ROUTING_BASE_URL`                 | Layanan rute untuk jarak antar patokan (bawaan: OSRM demo publik; **pasang sendiri untuk production**, lihat runbook)                       |
-| `JWT_ELEVATION_SECRET`                                  | Opsional: kunci khusus elevation token (minimal 32 karakter). Bila kosong diturunkan dari `JWT_ACCESS_SECRET`                               |
-| `SEED_MASTER_DATA_FILE`                                 | Opsional: lokasi berkas data master untuk seed (bawaan `prisma/seed-data/master-data.json`)                                                 |
-| `SEED_OWNER_USERNAME` / `SEED_OWNER_PASSWORD`           | Hanya dibaca `prisma db seed`                                                                                                               |
+| Variabel                                                | Keterangan                                                                                                                                     |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                              | `development` / `test` / `production`                                                                                                          |
+| `PORT`                                                  | Port HTTP (bawaan 3000)                                                                                                                        |
+| `APP_URL`                                               | URL frontend                                                                                                                                   |
+| `DATABASE_URL`                                          | Koneksi PostgreSQL                                                                                                                             |
+| `REDIS_URL`                                             | Koneksi Redis                                                                                                                                  |
+| `LOG_LEVEL`                                             | `fatal` ... `trace` / `silent` (bawaan `info`)                                                                                                 |
+| `JWT_ACCESS_SECRET`                                     | Kunci access token, minimal 32 karakter acak (`openssl rand -base64 48`). Nilai contoh `change-me…` ditolak di production                      |
+| `TRUST_PROXY`                                           | Jumlah reverse proxy tepercaya (`false`, `true`, atau angka). Wajib diisi benar di belakang proxy agar rate limit dan audit memakai IP asli    |
+| `RATE_LIMIT_PER_MINUTE` / `LOGIN_RATE_LIMIT_PER_MINUTE` | Batas request per IP per menit (bawaan 120 / 20)                                                                                               |
+| `ROUTING_PROVIDER` / `ROUTING_BASE_URL`                 | Layanan rute untuk jarak antar patokan: `maps` (gateway peta sendiri) atau `osrm` (bawaan: OSRM demo publik; **jangan dipakai di production**) |
+| `JWT_ELEVATION_SECRET`                                  | Opsional: kunci khusus elevation token (minimal 32 karakter). Bila kosong diturunkan dari `JWT_ACCESS_SECRET`                                  |
+| `SEED_MASTER_DATA_FILE`                                 | Opsional: lokasi berkas data master untuk seed (bawaan `prisma/seed-data/master-data.json`)                                                    |
+| `SEED_OWNER_USERNAME` / `SEED_OWNER_PASSWORD`           | Hanya dibaca `prisma db seed`                                                                                                                  |
 
 ## Struktur
 
@@ -131,7 +131,7 @@ Error tak terduga selalu menjadi `500 INTERNAL_ERROR` generik; isi aslinya hanya
 Alur menyiapkan data awal:
 
 1. **Isi data master** (zona dan patokan) lewat API, atau lewat berkas seed (di bawah).
-2. **Hitung jarak**: `POST /api/v1/landmarks/distances/recompute` (OWNER). Jarak antar patokan dihitung lewat OSRM; koreksi yang salah dengan `PATCH /api/v1/landmark-distances` (tidak tertimpa hitung ulang).
+2. **Hitung jarak**: `POST /api/v1/landmarks/distances/recompute` (OWNER). Jarak antar patokan dihitung lewat layanan routing (`maps` atau `osrm`, lihat bagian Routing); koreksi yang salah dengan `PATCH /api/v1/landmark-distances` (tidak tertimpa hitung ulang).
 3. **Atur tarif** di `PUT /api/v1/settings` (OWNER). Perubahan langsung berlaku untuk quote berikutnya, dan riwayatnya (siapa, kapan, nilai lama → baru, alasan) ada di `GET /api/v1/settings/history`.
 4. **Minta tarif**: `POST /api/v1/tariff/quote` dengan pasangan patokan, atau `distanceMeters` untuk titik bebas.
 
@@ -262,13 +262,16 @@ curl http://127.0.0.1:3000/health
 
 `migrate` menjalankan `prisma migrate deploy` sebelum API start. Port API hanya terbuka di `127.0.0.1`; pasang reverse proxy (TLS) di depannya dan isi `TRUST_PROXY=2` (proxy TLS dan nginx dashboard).
 
-### Routing (OSRM)
+### Routing
 
-Jarak antar patokan dihitung layanan OSRM. Layanan `osrm` sudah ada di `docker-compose.staging.yml` (satu jaringan dengan API, jadi `ROUTING_BASE_URL=http://osrm:5000`); datanya dibuat dari peta `.osm.pbf` (Geofabrik) dengan:
+Jarak antar patokan dihitung dengan **satu permintaan matriks** ke layanan routing (ADR-0012, ADR-0024). Pilih providernya di `.env.staging`:
+
+- **`maps` (jalur utama):** gateway peta sendiri, tanpa menjalankan OSRM atau menyimpan peta di server. Isi `ROUTING_PROVIDER=maps` dan `ROUTING_BASE_URL` dengan alamat gateway. Jarak **selalu dihitung untuk motor**; tidak ada pilihan mode. Kontraknya ada di `../ojek-desa-docs/api/routing-maps-matrix.md`.
+- **`osrm` (cadangan):** OSRM sendiri. Catatan: OSRM hanya punya profil **mobil**, jadi jaraknya tidak sesuai aturan "motor saja"; pakai hanya sebagai darurat. Layanan `osrm` di `docker-compose.staging.yml` memakai profil Compose, jadi **tidak menyala** kecuali diminta (`--profile osrm`). Datanya dibuat dari peta `.osm.pbf` (Geofabrik); satu jaringan dengan API, jadi `ROUTING_BASE_URL=http://osrm:5000`:
 
 ```bash
 ./scripts/osrm-prepare.sh /path/ke/sumatra.osm.pbf   # sekali, dan saat memperbarui peta
-docker compose -f docker-compose.staging.yml --env-file .env.staging up -d osrm
+docker compose -f docker-compose.staging.yml --env-file .env.staging --profile osrm up -d osrm
 ```
 
 Skrip memeriksa disk/RAM, menulis ke folder sementara, dan baru menggantikan `osrm-data/` bila ketiga tahap berhasil (folder lama jadi `osrm-data.lama`). Versi image OSRM dikunci (`v26.11.0-debian`) karena data hanya terbaca oleh versi yang sama. Peta Sumatra butuh RAM beberapa GB saat diproses; sebaiknya dilakukan di server. Rincian dan pemecahan masalah: `../ojek-desa-docs/runbook.md` (Routing).
@@ -295,7 +298,7 @@ Pulihkan dengan `CONFIRM_RESTORE=yes docker compose -f docker-compose.staging.ym
 ## Pemecahan masalah
 
 - **Server uji lama masih berjalan di port 3000** (permintaan dijawab build lama, mis. `404` pada rute baru). Cek dengan `lsof -nP -iTCP:3000 -sTCP:LISTEN`, lalu hentikan proses `node dist/main` yang tersisa. Saat uji manual, jalankan dengan `PORT=3100` agar tidak bentrok.
-- **`ROUTING_UNAVAILABLE` saat hitung ulang jarak.** Layanan OSRM tidak terjangkau. Alasan teknisnya ada di log API; lihat bagian OSRM di `../ojek-desa-docs/runbook.md`.
+- **`ROUTING_UNAVAILABLE` saat hitung ulang jarak.** Layanan routing tidak terjangkau atau menolak permintaan (mis. koordinat patokan salah sehingga jauh dari jalan; pada uji 2026-12-09 satu titik di perairan terbuka membuat gateway `maps` menjawab `ok:false` untuk seluruh matriks). Alasan teknisnya ada di log API; lihat bagian Routing di `../ojek-desa-docs/runbook.md`.
 
 - **`pnpm install` sukses tetapi aplikasi/test crash (`Segmentation fault`, kode 139) di macOS.** Binary prebuilt `argon2` tidak cocok dengan mesin tertentu. Kompilasi dari source: `npm_config_build_from_source=true pnpm rebuild argon2` (butuh Xcode Command Line Tools).
 - **Port 5432 atau 6379 sudah dipakai proyek lain.** Isi `POSTGRES_PORT` / `REDIS_PORT` di `.env`, lalu samakan port di `DATABASE_URL` / `REDIS_URL`, dan jalankan ulang `docker compose up -d`.

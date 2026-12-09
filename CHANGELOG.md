@@ -7,8 +7,11 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
 ### Added
 
+- Provider routing **`maps`** (`ROUTING_PROVIDER=maps`, ADR-0024): jarak antar patokan dihitung lewat `GET /v1/matrix/moto/{lat,lng;...}` pada gateway peta sendiri, sehingga server tidak perlu menjalankan OSRM atau menyimpan peta. Respons divalidasi (`ok` harus `true` walau HTTP 200, matriks persegi, `null` = tidak terhubung); kegagalan tetap `502 ROUTING_UNAVAILABLE` tanpa mengubah data lama. Mode selalu **motor** (konstanta `ROUTING_MODE = 'moto'`, bukan env): jarak mobil tidak dipakai. Provider `osrm` tidak berubah dan hanya punya profil mobil.
 - Layanan `osrm` di `docker-compose.staging.yml` (versi image dikunci `v26.11.0-debian`) dan `scripts/osrm-prepare.sh` untuk memproses peta `.osm.pbf` menjadi data OSRM dengan penggantian folder yang aman. Folder `osrm-data/` dan berkas `*.osm.pbf` masuk `.gitignore`; variabel `OSRM_IMAGE` dan `OSRM_PORT` opsional.
 - `scripts/docker-push.sh`: membangun image `linux/amd64` dan mengirimnya ke Docker Hub (`putubagus13/ojek-desa-api` dan `putubagus13/ojek-desa-api-migrate`) dengan tag versi, `sha-<commit>`, dan `latest`.
 - `GET /orders/:id/messages` kini juga memberi teks **Info driver** (`DRIVER_INFO`) dan **Driver diganti** (`DRIVER_CHANGED`) (FR-ORD-07).
@@ -16,6 +19,7 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ### Changed
 
+- Layanan `osrm` di `docker-compose.staging.yml` kini punya profil Compose `osrm` dan menjadi cadangan: tidak menyala kecuali dijalankan dengan `--profile osrm`. `.env.staging.example` memakai `ROUTING_PROVIDER=maps` sebagai bawaan.
 - `docker-compose.staging.yml` memakai `image:` dari Docker Hub (variabel `DOCKERHUB_NAMESPACE` dan `IMAGE_TAG` di `.env.staging`), sehingga server tidak perlu kode sumber. `--build` tetap bisa dipakai.
 
 ### Fixed
