@@ -73,6 +73,18 @@ services:
       redis:
         condition: service_healthy
 
+  # Layanan routing untuk jarak antar patokan (ROUTING_BASE_URL=http://osrm:5000). Datanya dibuat
+  # dulu dengan scripts/osrm-prepare.sh; tanpa folder osrm-data/ container ini berhenti berulang,
+  # tetapi API tetap hidup (jarak yang sudah ada tidak berubah). Port hanya untuk uji dari host.
+  osrm:
+    image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v26.11.0-debian}
+    restart: unless-stopped
+    command: osrm-routed --algorithm mld --max-table-size 100 /data/peta.osrm
+    ports:
+      - '127.0.0.1:${OSRM_PORT:-5000}:5000'
+    volumes:
+      - ./osrm-data:/data:ro
+
   # Dijalankan sekali per panggilan, dijadwalkan dari cron host (lihat runbook):
   #   docker compose -f docker-compose.staging.yml --env-file .env.staging run --rm backup
   backup:

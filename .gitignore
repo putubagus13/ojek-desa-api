@@ -15,6 +15,12 @@ coverage/
 .idea/
 .vscode/
 
+# peta dan data OSRM (besar, dibuat ulang dengan scripts/osrm-prepare.sh)
+osrm-data/
+osrm-data.baru/
+osrm-data.lama/
+*.osm.pbf
+
 # berkas unggahan (data pribadi) dan backup database
 uploads/
 backups/

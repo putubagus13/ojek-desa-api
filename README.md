@@ -262,6 +262,17 @@ curl http://127.0.0.1:3000/health
 
 `migrate` menjalankan `prisma migrate deploy` sebelum API start. Port API hanya terbuka di `127.0.0.1`; pasang reverse proxy (TLS) di depannya dan isi `TRUST_PROXY=2` (proxy TLS dan nginx dashboard).
 
+### Routing (OSRM)
+
+Jarak antar patokan dihitung layanan OSRM. Layanan `osrm` sudah ada di `docker-compose.staging.yml` (satu jaringan dengan API, jadi `ROUTING_BASE_URL=http://osrm:5000`); datanya dibuat dari peta `.osm.pbf` (Geofabrik) dengan:
+
+```bash
+./scripts/osrm-prepare.sh /path/ke/sumatra.osm.pbf   # sekali, dan saat memperbarui peta
+docker compose -f docker-compose.staging.yml --env-file .env.staging up -d osrm
+```
+
+Skrip memeriksa disk/RAM, menulis ke folder sementara, dan baru menggantikan `osrm-data/` bila ketiga tahap berhasil (folder lama jadi `osrm-data.lama`). Versi image OSRM dikunci (`v26.11.0-debian`) karena data hanya terbaca oleh versi yang sama. Peta Sumatra butuh RAM beberapa GB saat diproses; sebaiknya dilakukan di server. Rincian dan pemecahan masalah: `../ojek-desa-docs/runbook.md` (Routing).
+
 ### Mengirim image ke Docker Hub
 
 Server memakai image dari Docker Hub, jadi kode sumber tidak perlu ada di server (cukup `docker-compose.staging.yml`, `scripts/`, dan `.env.staging`). Dari laptop, setelah `docker login` (access token read & write) dan semua perubahan di-commit:
