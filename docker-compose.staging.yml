@@ -2,7 +2,12 @@
 # untuk development): berkas ini ikut menjalankan API dan migrasi.
 #
 #   cp .env.staging.example .env.staging   # lalu isi rahasianya
-#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging pull
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d
+#
+# Image diambil dari Docker Hub (dikirim lewat scripts/docker-push.sh); server tidak perlu kode
+# sumber. Tambahkan --build pada `up` untuk membangun dari sumber (mis. di laptop). Tag diatur
+# lewat IMAGE_TAG di .env.staging (bawaan latest; pakai tag versi/sha agar bisa rollback).
 #
 # Port API hanya dibuka ke localhost; yang diakses dari luar adalah dashboard (ojek-desa-web) di
 # belakang proxy TLS. Langkah lengkap, backup, dan restore ada di ../ojek-desa-docs/runbook.md.
@@ -35,6 +40,7 @@ services:
       retries: 10
 
   migrate:
+    image: ${DOCKERHUB_NAMESPACE:-putubagus13}/ojek-desa-api-migrate:${IMAGE_TAG:-latest}
     build:
       context: .
       target: migrate
@@ -48,6 +54,7 @@ services:
     restart: 'no'
 
   api:
+    image: ${DOCKERHUB_NAMESPACE:-putubagus13}/ojek-desa-api:${IMAGE_TAG:-latest}
     build:
       context: .
       target: runtime

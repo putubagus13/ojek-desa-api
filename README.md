@@ -254,12 +254,24 @@ Staging memakai satu mesin Docker; hosting final belum diputuskan. Langkah lengk
 
 ```bash
 cp .env.staging.example .env.staging     # isi JWT_ACCESS_SECRET, POSTGRES_PASSWORD, token bot, dll.
-docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+docker compose -f docker-compose.staging.yml --env-file .env.staging pull    # image dari Docker Hub (isi IMAGE_TAG)
+docker compose -f docker-compose.staging.yml --env-file .env.staging up -d
 docker compose -f docker-compose.staging.yml --env-file .env.staging run --rm migrate pnpm prisma db seed   # sekali, akun OWNER
 curl http://127.0.0.1:3000/health
 ```
 
-`migrate` menjalankan `prisma migrate deploy` sebelum API start. Port API hanya terbuka di `127.0.0.1`; pasang reverse proxy (TLS) di depannya dan isi `TRUST_PROXY=1`.
+`migrate` menjalankan `prisma migrate deploy` sebelum API start. Port API hanya terbuka di `127.0.0.1`; pasang reverse proxy (TLS) di depannya dan isi `TRUST_PROXY=2` (proxy TLS dan nginx dashboard).
+
+### Mengirim image ke Docker Hub
+
+Server memakai image dari Docker Hub, jadi kode sumber tidak perlu ada di server (cukup `docker-compose.staging.yml`, `scripts/`, dan `.env.staging`). Dari laptop, setelah `docker login` (access token read & write) dan semua perubahan di-commit:
+
+```bash
+./scripts/docker-push.sh               # build linux/amd64 + push: tag <versi>, sha-<commit>, latest
+./scripts/docker-push.sh --build-only  # hanya build ke Docker lokal, tanpa push
+```
+
+Ada dua image: `putubagus13/ojek-desa-api` (target `runtime`) dan `putubagus13/ojek-desa-api-migrate` (target `migrate`, untuk migrasi dan seed). Namespace diubah dengan `DOCKERHUB_NAMESPACE`. Di server, isi `IMAGE_TAG` di `.env.staging` dengan tag versi atau sha (bukan `latest`) supaya rollback cukup mengganti tag.
 
 Backup harian (NFR-08): `scripts/backup.sh` membuat `pg_dump` dan arsip folder unggahan di `BACKUP_DIR`, menyimpan 14 hari. Jadwalkan dari cron host:
 

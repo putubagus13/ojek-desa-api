@@ -9,8 +9,13 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ### Added
 
+- `scripts/docker-push.sh`: membangun image `linux/amd64` dan mengirimnya ke Docker Hub (`putubagus13/ojek-desa-api` dan `putubagus13/ojek-desa-api-migrate`) dengan tag versi, `sha-<commit>`, dan `latest`.
 - `GET /orders/:id/messages` kini juga memberi teks **Info driver** (`DRIVER_INFO`) dan **Driver diganti** (`DRIVER_CHANGED`) (FR-ORD-07).
 - Filter `driverId` pada `GET /orders`, untuk riwayat order di profil driver.
+
+### Changed
+
+- `docker-compose.staging.yml` memakai `image:` dari Docker Hub (variabel `DOCKERHUB_NAMESPACE` dan `IMAGE_TAG` di `.env.staging`), sehingga server tidak perlu kode sumber. `--build` tetap bisa dipakai.
 
 ### Fixed
 
