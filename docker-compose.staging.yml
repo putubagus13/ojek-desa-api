@@ -63,6 +63,11 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-ojek}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ojek_desa}
       REDIS_URL: redis://redis:6379
+      # Jarak antar patokan lewat gateway peta (ADR-0024). Bawaan diberikan di sini supaya .env.staging
+      # lama yang belum memuat ROUTING_* tidak diam-diam jatuh ke OSRM demo publik (bawaan kode, mobil).
+      # Isi ROUTING_* di .env.staging bila ingin mengganti (mis. kembali ke OSRM cadangan).
+      ROUTING_PROVIDER: ${ROUTING_PROVIDER:-maps}
+      ROUTING_BASE_URL: ${ROUTING_BASE_URL:-https://maps.ekanovation.my.id}
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
     volumes:
