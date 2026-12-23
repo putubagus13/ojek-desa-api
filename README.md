@@ -266,7 +266,7 @@ curl http://127.0.0.1:3000/health
 
 Jarak antar patokan dihitung dengan **satu permintaan matriks** ke layanan routing (ADR-0012, ADR-0024). Pilih providernya di `.env.staging`:
 
-- **`maps` (jalur utama):** gateway peta sendiri, tanpa menjalankan OSRM atau menyimpan peta di server. Isi `ROUTING_PROVIDER=maps` dan `ROUTING_BASE_URL` dengan alamat gateway. Jarak **selalu dihitung untuk motor**; tidak ada pilihan mode. Kontraknya ada di `../ojek-desa-docs/api/routing-maps-matrix.md`.
+- **`maps` (jalur utama):** gateway peta sendiri, tanpa menjalankan OSRM atau menyimpan peta di server. Isi `ROUTING_PROVIDER=maps` dan `ROUTING_BASE_URL=https://maps.ekanovation.my.id` (alamat dasar **tanpa path**; API menambahkan `/v1/matrix/moto/...` sendiri, dan `/v1/meta` hanya untuk pemeriksaan manual). Keduanya sudah terisi di `.env.staging.example` dan menjadi bawaan `docker-compose.staging.yml`. Jarak **selalu dihitung untuk motor**; tidak ada pilihan mode. Kontraknya ada di `../ojek-desa-docs/api/routing-maps-matrix.md`.
 - **`osrm` (cadangan):** OSRM sendiri. Catatan: OSRM hanya punya profil **mobil**, jadi jaraknya tidak sesuai aturan "motor saja"; pakai hanya sebagai darurat. Layanan `osrm` di `docker-compose.staging.yml` memakai profil Compose, jadi **tidak menyala** kecuali diminta (`--profile osrm`). Datanya dibuat dari peta `.osm.pbf` (Geofabrik); satu jaringan dengan API, jadi `ROUTING_BASE_URL=http://osrm:5000`:
 
 ```bash
