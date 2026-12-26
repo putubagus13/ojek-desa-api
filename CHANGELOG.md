@@ -7,6 +7,15 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ## [Unreleased]
 
+### Added
+
+- Titik bebas dari link peta (FR-ORD-11, ADR-0025). `POST /map-links/resolve` mengubah link Google Maps (penuh, atau pendek `maps.app.goo.gl`/`goo.gl`) menjadi `{ lat, lng, text }`; `text` dari reverse geocode gateway peta sendiri (`null` bila tidak ditemukan). Link pendek diikuti dengan batas SSRF: `redirect: 'manual'`, maksimal 3 lompatan, timeout 5 detik, hanya `https`, tiap host harus ada di allowlist.
+- `POST /route-distances`: jarak rute motor dua titik (`{ lat, lng }` atau `{ landmarkId }`) lewat gateway peta; dua patokan ditolak, dan hanya dengan `ROUTING_PROVIDER=maps`.
+- Kedua endpoint hanya untuk OWNER/ADMIN dan tidak diaudit (`@SkipAudit()`): badan permintaannya berisi lokasi customer. Link, koordinat, dan URL permintaan tidak masuk log.
+- Order menyimpan koordinat titik bebas (`pickupLat/pickupLng/dropLat/dropLng`, migrasi `order_map_points` dengan CHECK berpasangan dan rentang). Buat dan ubah order menerima `lat` + `lng` pada titik bebas (patokan tidak boleh); respons `pickup`/`drop` memuat `lat`/`lng` (`null` bila tanpa pin). Mengubah pin saja dicatat "titik peta" dan tidak membuat order dikonfirmasi ulang.
+- DM driver yang ditetapkan memuat tombol "📍 Buka titik jemput" dan "📍 Buka titik tujuan" (tautan Google Maps) di atas tombol langkah, selama status `ASSIGNED`/`HEADING_PICKUP`/`ON_TRIP`. Grup Order tidak berubah (NFR-05).
+- Kode error baru: `MAP_LINK_INVALID` (400), `ROUTE_UNREACHABLE` (422), `AUTO_DISTANCE_UNAVAILABLE` (422). Kontrak hanya bertambah, tidak ada perubahan yang merusak.
+
 ### Changed
 
 - `.env.staging.example`: `ROUTING_BASE_URL` berisi gateway peta `https://maps.ekanovation.my.id` (sebelumnya placeholder `.example` yang lolos validasi tetapi gagal saat hitung ulang jarak). Komentarnya menegaskan nilai ini alamat dasar tanpa path.
