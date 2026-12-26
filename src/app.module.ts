@@ -35,6 +35,7 @@ import { ZonesModule } from './modules/zones/zones.module';
 import { DispatchModule } from './modules/dispatch/dispatch.module';
 import { DriverBotModule } from './modules/driver-bot/driver-bot.module';
 import { DriversModule } from './modules/drivers/drivers.module';
+import { LocationsModule } from './modules/locations/locations.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -86,6 +87,7 @@ const reflector = new Reflector();
     DispatchModule,
     DriverBotModule,
     QueueModule,
+    LocationsModule,
     OrdersModule,
     HealthModule,
   ],

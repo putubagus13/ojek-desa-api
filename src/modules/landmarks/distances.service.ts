@@ -105,11 +105,16 @@ export class DistancesService {
     });
   }
 
-  /** Patokan beserta zonanya; dipakai order untuk menyimpan snapshot nama dan zona. */
-  async findLandmark(id: string): Promise<{ id: string; name: string; zoneId: string }> {
+  /**
+   * Patokan beserta zona dan koordinatnya; dipakai order untuk menyimpan snapshot nama dan zona,
+   * dan jarak otomatis untuk koordinat patokan.
+   */
+  async findLandmark(
+    id: string,
+  ): Promise<{ id: string; name: string; zoneId: string; lat: number; lng: number }> {
     const landmark = await this.prisma.landmark.findUnique({
       where: { id },
-      select: { id: true, name: true, zoneId: true },
+      select: { id: true, name: true, zoneId: true, lat: true, lng: true },
     });
     if (!landmark) throw landmarkNotFound();
     return landmark;

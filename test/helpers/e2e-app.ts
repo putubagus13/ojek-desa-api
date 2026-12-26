@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import type { TestingModuleBuilder } from '@nestjs/testing';
 import request from 'supertest';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -50,12 +51,16 @@ async function openAllDay(prisma: PrismaService): Promise<void> {
  */
 export function useE2eApp(
   onReady: (context: E2eContext) => void,
-  options: { defaultServiceHours?: boolean } = {},
+  options: {
+    defaultServiceHours?: boolean;
+    /** Mengganti provider sebelum aplikasi dibuat, mis. `RoutingService` palsu (env `ROUTING_*` divalidasi saat import). */
+    customize?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  } = {},
 ): void {
   let context: E2eContext;
 
   beforeAll(async () => {
-    const app = await createTestApp();
+    const app = await createTestApp(options.customize);
     context = { app, prisma: app.get(PrismaService) };
     onReady(context);
   });

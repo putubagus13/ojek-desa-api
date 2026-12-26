@@ -164,3 +164,15 @@ describe('RoutingService.onModuleInit', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe('RoutingService.gatewayUrl', () => {
+  it('mengembalikan alamat dasar gateway tanpa garis miring akhir bila provider maps', () => {
+    expect(makeService({ ROUTING_BASE_URL: 'https://maps.example/' }).gatewayUrl()).toBe(
+      'https://maps.example',
+    );
+  });
+
+  it('mengembalikan null bila provider bukan maps (OSRM tidak punya geocode dan hanya profil mobil)', () => {
+    expect(makeService({ ROUTING_PROVIDER: 'osrm' }).gatewayUrl()).toBeNull();
+  });
+});

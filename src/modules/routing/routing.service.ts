@@ -43,6 +43,15 @@ export class RoutingService implements OnModuleInit {
   }
 
   /**
+   * Alamat dasar gateway peta (tanpa garis miring akhir), atau `null` bila provider bukan `maps`.
+   * Reverse geocode dan jarak otomatis untuk titik bebas hanya tersedia di gateway sendiri: OSRM
+   * tidak punya geocode dan hanya profil mobil, sedangkan tarif kita untuk motor (ADR-0024).
+   */
+  gatewayUrl(): string | null {
+    return this.provider === 'maps' ? this.baseUrl.replace(/\/+$/, '') : null;
+  }
+
+  /**
    * Matriks jarak rute (meter bulat) antar semua titik dalam satu permintaan. `matrix[i][j]`
    * adalah jarak dari titik i ke titik j, atau null bila tidak terhubung lewat jalan.
    * @throws BadGatewayException `ROUTING_UNAVAILABLE` bila layanan gagal atau responsnya rusak.
