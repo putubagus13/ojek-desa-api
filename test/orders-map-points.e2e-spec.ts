@@ -166,4 +166,25 @@ describe('Koordinat titik bebas pada order (e2e)', () => {
       dropLng: null,
     });
   });
+
+  it('(i) database menolak setengah pasangan koordinat, walau API sudah memvalidasinya', async () => {
+    // CHECK yang bernilai NULL (bukan false) lolos di PostgreSQL, jadi lat tanpa lng harus ditolak
+    // secara eksplisit. Ini lapis kedua bila ada kode lain yang menulis kolom langsung.
+    const fx = await setupOrderFixture(app, prisma);
+    const order = await create(fx, pinnedBody(fx));
+
+    await expect(
+      prisma.order.update({ where: { id: order.id }, data: { pickupLng: null } }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.order.update({ where: { id: order.id }, data: { dropLat: null } }),
+    ).rejects.toThrow();
+
+    expect(await row(order.id)).toMatchObject({
+      pickupLat: PICKUP_PIN.lat,
+      pickupLng: PICKUP_PIN.lng,
+      dropLat: DROP_PIN.lat,
+      dropLng: DROP_PIN.lng,
+    });
+  });
 });
