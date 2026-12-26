@@ -1,4 +1,5 @@
-import { orderKeyboard } from './dispatch.keyboards';
+import { googleMapsUrl, mapButtons, orderKeyboard } from './dispatch.keyboards';
+import { toInlineKeyboard } from './dispatch-notifier.service';
 import { parseDispatchCallback } from './dispatch-callback';
 
 const ID = 'clx0abc123def456ghi789jk';
@@ -42,5 +43,73 @@ describe('orderKeyboard', () => {
         expect(parseDispatchCallback(callback)).not.toBeNull();
       }
     }
+  });
+});
+
+const PICKUP = { lat: -5.230958, lng: 105.820786 };
+const DROP = { lat: -5.241, lng: 105.83 };
+const PICKUP_URL = 'https://www.google.com/maps/search/?api=1&query=-5.230958,105.820786';
+const DROP_URL = 'https://www.google.com/maps/search/?api=1&query=-5.241000,105.830000';
+
+describe('googleMapsUrl', () => {
+  it('enam desimal, lat lalu lng', () => {
+    expect(googleMapsUrl(PICKUP)).toBe(PICKUP_URL);
+  });
+
+  it('koordinat sangat kecil tidak memakai notasi ilmiah', () => {
+    const query = googleMapsUrl({ lat: 0.0000001, lng: 0.0000002 }).split('query=')[1];
+
+    expect(query).toMatch(/^-?\d+\.\d{6},-?\d+\.\d{6}$/);
+  });
+});
+
+describe('mapButtons', () => {
+  it.each(['ASSIGNED', 'HEADING_PICKUP', 'ON_TRIP'] as const)(
+    '%s dengan dua titik: satu baris berisi tombol jemput dan tujuan',
+    (status) => {
+      expect(mapButtons(status, { pickup: PICKUP, drop: DROP })).toEqual([
+        [
+          { text: '📍 Buka titik jemput', url: PICKUP_URL },
+          { text: '📍 Buka titik tujuan', url: DROP_URL },
+        ],
+      ]);
+    },
+  );
+
+  it('hanya titik jemput: satu tombol jemput', () => {
+    expect(mapButtons('ASSIGNED', { pickup: PICKUP, drop: null })).toEqual([
+      [{ text: '📍 Buka titik jemput', url: PICKUP_URL }],
+    ]);
+  });
+
+  it('hanya titik tujuan: satu tombol tujuan', () => {
+    expect(mapButtons('ON_TRIP', { pickup: null, drop: DROP })).toEqual([
+      [{ text: '📍 Buka titik tujuan', url: DROP_URL }],
+    ]);
+  });
+
+  it('tanpa titik: tidak ada baris', () => {
+    expect(mapButtons('ASSIGNED', { pickup: null, drop: null })).toEqual([]);
+  });
+
+  it.each(['NEW', 'CONFIRMED', 'WAITING_DRIVER', 'COMPLETED', 'CANCELLED'] as const)(
+    '%s: tidak ada tombol peta walau ada titik',
+    (status) => {
+      expect(mapButtons(status, { pickup: PICKUP, drop: DROP })).toEqual([]);
+    },
+  );
+});
+
+describe('toInlineKeyboard', () => {
+  it('tombol url menjadi { text, url }, tombol callback menjadi { text, callback_data }', () => {
+    const keyboard = toInlineKeyboard([
+      ...mapButtons('ASSIGNED', { pickup: PICKUP, drop: null }),
+      ...orderKeyboard(ID, 'ON_TRIP'),
+    ]);
+
+    expect(keyboard.inline_keyboard).toEqual([
+      [{ text: '📍 Buka titik jemput', url: PICKUP_URL }],
+      [{ text: '✅ SELESAI', callback_data: `st:${ID}:done` }],
+    ]);
   });
 });

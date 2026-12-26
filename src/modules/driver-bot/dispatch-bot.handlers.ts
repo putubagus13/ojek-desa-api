@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Context } from 'grammy';
-import { DispatchNotifier, toInlineKeyboard } from '../dispatch/dispatch-notifier.service';
+import {
+  DispatchNotifier,
+  InlineButton,
+  toInlineKeyboard,
+} from '../dispatch/dispatch-notifier.service';
 import { DispatchRoundService } from '../dispatch/dispatch-round.service';
 import { DriverOrderService, StepOutcome } from '../dispatch/driver-order.service';
 import { CancelReason, StatusStep } from '../dispatch/dispatch-callback';
@@ -124,11 +128,7 @@ export class DispatchBotHandlers {
   }
 
   /** Mengubah pesan tombol; teks yang sama (tekan ganda) bukan galat. */
-  private async edit(
-    ctx: Context,
-    text: string,
-    rows: { text: string; callback_data: string }[][],
-  ): Promise<void> {
+  private async edit(ctx: Context, text: string, rows: InlineButton[][]): Promise<void> {
     try {
       await ctx.editMessageText(text, { reply_markup: { inline_keyboard: rows } });
     } catch (error) {

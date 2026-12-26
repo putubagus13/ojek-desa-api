@@ -113,6 +113,45 @@ describe('Dispatch otomatis: urutan pemenang dan pesan (e2e)', () => {
       expect(fake.texts().filter((t) => t.includes('0812'))).toHaveLength(1);
     });
 
+    it('order berpin: DM pemenang memuat baris tombol peta di atas tombol OTW', async () => {
+      const { fix, roundId } = await open();
+      await prisma.order.update({
+        where: { id: fix.orderId },
+        data: {
+          pickupLandmarkId: null,
+          dropLandmarkId: null,
+          pickupLat: -5.230958,
+          pickupLng: 105.820786,
+          dropLat: -5.241,
+          dropLng: 105.83,
+        },
+      });
+      const driver = await readyDriver(prisma, fix.zones.A, { name: 'Made' });
+      await tap(driver, roundId);
+      fake.reset();
+
+      await closer().close(roundId, 'CLOSE');
+
+      const dm = fake
+        .callsTo('sendMessage')
+        .find((c) => c.payload.chat_id === Number(driver.telegramUserId))?.payload as {
+        reply_markup: {
+          inline_keyboard: { text: string; url?: string; callback_data?: string }[][];
+        };
+      };
+      expect(dm.reply_markup.inline_keyboard[0]).toEqual([
+        {
+          text: '📍 Buka titik jemput',
+          url: 'https://www.google.com/maps/search/?api=1&query=-5.230958,105.820786',
+        },
+        {
+          text: '📍 Buka titik tujuan',
+          url: 'https://www.google.com/maps/search/?api=1&query=-5.241000,105.830000',
+        },
+      ]);
+      expect(dm.reply_markup.inline_keyboard[1]?.[0]?.callback_data).toBe(`st:${fix.orderId}:otw`);
+    });
+
     it('zona sama mengalahkan tetangga walau menekan belakangan; yang kalah diberi tahu alasannya', async () => {
       const { fix, roundId } = await open();
       const neighbor = await readyDriver(prisma, fix.zones.B, {

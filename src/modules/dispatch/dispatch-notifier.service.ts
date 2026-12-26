@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DriverRealtimeService } from '../drivers/driver-realtime.service';
 import { OrderRealtimeService } from '../orders/order-realtime.service';
@@ -16,7 +17,13 @@ import {
   roundPostMessage,
   winnerDm,
 } from './dispatch.messages';
-import { KeyboardButton, orderKeyboard } from './dispatch.keyboards';
+import {
+  KeyboardButton,
+  MapPoints,
+  UrlButton,
+  mapButtons,
+  orderKeyboard,
+} from './dispatch.keyboards';
 import { CloseOutcome, OpenedRound } from './dispatch.types';
 
 type Assigned = Extract<CloseOutcome, { type: 'ASSIGNED' }>;
@@ -33,14 +40,51 @@ export interface ManualAssigned {
 }
 type Expired = Extract<CloseOutcome, { type: 'EXPIRED' }>;
 
+/** Tombol Telegram: callback ke bot, atau tautan (tombol peta). */
+export type InlineButton = { text: string; callback_data: string } | { text: string; url: string };
+
 const NO_KEYBOARD = {
-  reply_markup: { inline_keyboard: [] as { text: string; callback_data: string }[][] },
+  reply_markup: { inline_keyboard: [] as InlineButton[][] },
 };
 
 export const toInlineKeyboard = (
-  rows: KeyboardButton[][],
-): { inline_keyboard: { text: string; callback_data: string }[][] } => ({
-  inline_keyboard: rows.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callback }))),
+  rows: (KeyboardButton | UrlButton)[][],
+): { inline_keyboard: InlineButton[][] } => ({
+  inline_keyboard: rows.map((row) =>
+    row.map((b): InlineButton =>
+      'url' in b ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.callback },
+    ),
+  ),
+});
+
+/** Kolom order yang dibutuhkan DM driver (teks, tarif, dan pin peta). */
+const DRIVER_ORDER_SELECT = {
+  status: true,
+  dailyNumber: true,
+  service: true,
+  pickupText: true,
+  dropText: true,
+  distanceMeters: true,
+  fare: true,
+  estPurchase: true,
+  note: true,
+  scheduledAt: true,
+  pickupLat: true,
+  pickupLng: true,
+  dropLat: true,
+  dropLng: true,
+  customer: { select: { name: true, phone: true } },
+} satisfies Prisma.OrderSelect;
+
+/** Pin hanya bila lat dan lng sama-sama ada (CHECK database menjamin berpasangan). */
+const pinOf = (lat: number | null, lng: number | null): MapPoints['pickup'] =>
+  lat !== null && lng !== null ? { lat, lng } : null;
+
+const mapPointsOf = (
+  order: Prisma.OrderGetPayload<{ select: typeof DRIVER_ORDER_SELECT }>,
+): MapPoints => ({
+  pickup: pinOf(order.pickupLat, order.pickupLng),
+  drop: pinOf(order.dropLat, order.dropLng),
 });
 
 /**
@@ -214,19 +258,7 @@ export class DispatchNotifier {
   ): Promise<{ text: string; keyboard: ReturnType<typeof toInlineKeyboard> } | null> {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: {
-        status: true,
-        dailyNumber: true,
-        service: true,
-        pickupText: true,
-        dropText: true,
-        distanceMeters: true,
-        fare: true,
-        estPurchase: true,
-        note: true,
-        scheduledAt: true,
-        customer: { select: { name: true, phone: true } },
-      },
+      select: DRIVER_ORDER_SELECT,
     });
     if (!order) return null;
     const timeZone = (await this.settings.getValues())['app.timezone'];
@@ -245,7 +277,11 @@ export class DispatchNotifier {
       timeZone,
       status: order.status,
     });
-    return { text, keyboard: toInlineKeyboard(orderKeyboard(orderId, order.status)) };
+    const rows = [
+      ...mapButtons(order.status, mapPointsOf(order)),
+      ...orderKeyboard(orderId, order.status),
+    ];
+    return { text, keyboard: toInlineKeyboard(rows) };
   }
 
   private async sendWinnerDetail(outcome: Assigned): Promise<void> {
