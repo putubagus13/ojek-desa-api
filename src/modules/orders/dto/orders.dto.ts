@@ -5,8 +5,10 @@ import { z } from 'zod';
 import { MAX_DISTANCE_METERS } from '../../../common/constants/validation.constants';
 import { envelope, paginatedEnvelope } from '../../../common/dto/envelope';
 import { paginationQuerySchema } from '../../../common/dto/pagination';
+import { MAX_LATITUDE, MAX_LONGITUDE } from '../../../common/utils/coordinates';
 import { phoneInputSchema } from '../../customers/dto/customers.dto';
 import { dateToDateKey, parseStatusList } from '../order-query.rules';
+import { hasPairedCoordinates } from '../order-route.rules';
 
 const MAX_TEXT_LENGTH = 200;
 const MAX_NOTE_LENGTH = 500;
@@ -19,22 +21,33 @@ const orderableServiceSchema = z.enum(ORDERABLE_SERVICES);
 
 const freeTextSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 
+/** Pin peta titik bebas dari link peta (FR-ORD-11). Berpasangan; patokan tidak membawanya. */
+const pinFields = {
+  lat: z.number().min(-MAX_LATITUDE).max(MAX_LATITUDE).optional().meta({ example: -5.230958 }),
+  lng: z.number().min(-MAX_LONGITUDE).max(MAX_LONGITUDE).optional().meta({ example: 105.820786 }),
+};
+const PAIR_MESSAGE = { message: 'lat dan lng harus diisi berpasangan' };
+
 /** Jemput: patokan, atau titik bebas (teks + zona, karena zona menentukan driver yang dipanggil). */
 const pickupSchema = z.union([
   z.strictObject({ landmarkId: z.string().min(1) }),
-  z.strictObject({ text: freeTextSchema, zoneId: z.string().min(1) }),
+  z
+    .strictObject({ text: freeTextSchema, zoneId: z.string().min(1), ...pinFields })
+    .refine(hasPairedCoordinates, PAIR_MESSAGE),
 ]);
 const dropSchema = z.union([
   z.strictObject({ landmarkId: z.string().min(1) }),
-  z.strictObject({ text: freeTextSchema }),
+  z.strictObject({ text: freeTextSchema, ...pinFields }).refine(hasPairedCoordinates, PAIR_MESSAGE),
 ]);
 
 export const routeFields = {
   pickup: pickupSchema.meta({
-    description: 'Patokan (`{ landmarkId }`) atau titik bebas (`{ text, zoneId }`)',
+    description:
+      'Patokan (`{ landmarkId }`) atau titik bebas (`{ text, zoneId }`, opsional `lat` + `lng` dari link peta)',
   }),
   drop: dropSchema.meta({
-    description: 'Patokan (`{ landmarkId }`) atau titik bebas (`{ text }`)',
+    description:
+      'Patokan (`{ landmarkId }`) atau titik bebas (`{ text }`, opsional `lat` + `lng` dari link peta)',
   }),
   distanceMeters: z.number().int().min(0).max(MAX_DISTANCE_METERS).optional().meta({
     description: 'Wajib bila jemput atau tujuan titik bebas; dilarang bila keduanya patokan.',
@@ -174,8 +187,19 @@ const orderCardSchema = z.object({
     .datetime()
     .meta({ description: 'Sejak kapan di status ini (untuk timer)' }),
   customer: z.object({ id: z.string(), name: z.string().nullable(), phone: z.string() }),
-  pickup: z.object({ landmarkId: z.string().nullable(), text: z.string(), zoneId: z.string() }),
-  drop: z.object({ landmarkId: z.string().nullable(), text: z.string() }),
+  pickup: z.object({
+    landmarkId: z.string().nullable(),
+    text: z.string(),
+    zoneId: z.string(),
+    lat: z.number().nullable().meta({ description: 'Pin peta titik bebas; null bila tanpa pin' }),
+    lng: z.number().nullable(),
+  }),
+  drop: z.object({
+    landmarkId: z.string().nullable(),
+    text: z.string(),
+    lat: z.number().nullable().meta({ description: 'Pin peta titik bebas; null bila tanpa pin' }),
+    lng: z.number().nullable(),
+  }),
   distanceMeters: z.number().int(),
   fare: z.number().int().meta({ description: 'Tarif (snapshot saat order dibuat/diubah)' }),
   isOutOfZone: z.boolean(),

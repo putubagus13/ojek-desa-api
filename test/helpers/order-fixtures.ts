@@ -22,8 +22,14 @@ export interface OrderBody {
     cancelReason: string | null;
     statusChangedAt: string;
     customer: { id: string; name: string | null; phone: string };
-    pickup: { landmarkId: string | null; text: string; zoneId: string };
-    drop: { landmarkId: string | null; text: string };
+    pickup: {
+      landmarkId: string | null;
+      text: string;
+      zoneId: string;
+      lat: number | null;
+      lng: number | null;
+    };
+    drop: { landmarkId: string | null; text: string; lat: number | null; lng: number | null };
   };
 }
 

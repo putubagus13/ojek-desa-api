@@ -16,6 +16,10 @@ const base: OrderEditable = {
   note: null,
   prepayRequired: false,
   prepaidConfirmed: false,
+  pickupLat: null,
+  pickupLng: null,
+  dropLat: null,
+  dropLng: null,
 };
 const edit = (patch: Partial<OrderEditable>): OrderEditable => ({ ...base, ...patch });
 
@@ -35,6 +39,30 @@ describe('changedFields', () => {
     });
 
     expect(changedFields(base, after)).toEqual(['jarak', 'tarif', 'jadwal', 'catatan']);
+  });
+
+  it('koordinat berubah di beberapa kunci → label "titik peta" hanya sekali', () => {
+    const after = edit({ pickupLat: -5.23, pickupLng: 105.82, dropLng: 105.9 });
+
+    expect(changedFields(base, after)).toEqual(['titik peta']);
+  });
+
+  it('"titik peta" mengikuti urutan label tetap: sesudah jemput/tujuan, sebelum jarak', () => {
+    const after = edit({
+      note: 'Lewat gang',
+      dropLat: -5.2,
+      dropLng: 105.8,
+      distanceMeters: 4_000,
+      dropText: 'Pelabuhan',
+    });
+
+    expect(changedFields(base, after)).toEqual(['tujuan', 'titik peta', 'jarak', 'catatan']);
+  });
+});
+
+describe('requiresReconfirmation: koordinat', () => {
+  it('hanya koordinat berubah → tidak perlu konfirmasi ulang (customer tidak melihat koordinat)', () => {
+    expect(requiresReconfirmation(base, edit({ pickupLat: -5.23, pickupLng: 105.82 }))).toBe(false);
   });
 });
 

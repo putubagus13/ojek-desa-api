@@ -112,6 +112,10 @@ export class OrderEditService {
       note: body.note === undefined ? before.note : body.note,
       prepayRequired,
       prepaidConfirmed: before.prepaidConfirmed,
+      pickupLat: route ? route.pickupLat : before.pickupLat,
+      pickupLng: route ? route.pickupLng : before.pickupLng,
+      dropLat: route ? route.dropLat : before.dropLat,
+      dropLng: route ? route.dropLng : before.dropLng,
     };
     const prepaidConfirmed = nextPrepaidConfirmed(toEditable(before), after);
     return {

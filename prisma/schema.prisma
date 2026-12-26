@@ -251,6 +251,11 @@ model Order {
   dropLandmarkId   String?
   pickupText       String
   dropText         String
+  /// Koordinat titik bebas dari link peta (FR-ORD-10); NULL untuk patokan dan order lama. Dua kolom selalu berpasangan (CHECK di migrasi).
+  pickupLat        Float?
+  pickupLng        Float?
+  dropLat          Float?
+  dropLng          Float?
   pickupZoneId     String
   distanceMeters   Int
   fare             Int

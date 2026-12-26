@@ -12,12 +12,21 @@ export interface OrderEditable {
   note: string | null;
   prepayRequired: boolean;
   prepaidConfirmed: boolean;
+  /** Pin peta titik bebas (FR-ORD-11): customer tidak melihatnya, jadi tidak memicu konfirmasi ulang. */
+  pickupLat: number | null;
+  pickupLng: number | null;
+  dropLat: number | null;
+  dropLng: number | null;
 }
 
 const LABELS = [
   ['service', 'layanan'],
   ['pickupText', 'jemput'],
   ['dropText', 'tujuan'],
+  ['pickupLat', 'titik peta'],
+  ['pickupLng', 'titik peta'],
+  ['dropLat', 'titik peta'],
+  ['dropLng', 'titik peta'],
   ['distanceMeters', 'jarak'],
   ['fare', 'tarif'],
   ['scheduledAt', 'jadwal'],
@@ -44,7 +53,10 @@ const isLocked = (order: OrderEditable): boolean => order.prepayRequired && !ord
 
 /** Nama bagian (Bahasa Indonesia) yang berbeda antara dua keadaan order, untuk catatan riwayat. */
 export function changedFields(before: OrderEditable, after: OrderEditable): string[] {
-  return LABELS.filter(([key]) => !sameValue(before[key], after[key])).map(([, label]) => label);
+  const labels = LABELS.filter(([key]) => !sameValue(before[key], after[key])).map(
+    ([, label]) => label,
+  );
+  return [...new Set(labels)];
 }
 
 /**

@@ -23,6 +23,21 @@ export const ORDER_INCLUDE = {
 
 export type OrderRow = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
 
+const toPickup = (row: OrderRow): OrderCard['pickup'] => ({
+  landmarkId: row.pickupLandmarkId,
+  text: row.pickupText,
+  zoneId: row.pickupZoneId,
+  lat: row.pickupLat,
+  lng: row.pickupLng,
+});
+
+const toDrop = (row: OrderRow): OrderCard['drop'] => ({
+  landmarkId: row.dropLandmarkId,
+  text: row.dropText,
+  lat: row.dropLat,
+  lng: row.dropLng,
+});
+
 /** Kartu untuk papan dan daftar order. */
 export function toOrderCard(row: OrderRow, alert: CardAlert | null): OrderCard {
   const latest = row.rounds[0];
@@ -35,8 +50,8 @@ export function toOrderCard(row: OrderRow, alert: CardAlert | null): OrderCard {
     status: row.status,
     statusChangedAt: row.statusChangedAt.toISOString(),
     customer: row.customer,
-    pickup: { landmarkId: row.pickupLandmarkId, text: row.pickupText, zoneId: row.pickupZoneId },
-    drop: { landmarkId: row.dropLandmarkId, text: row.dropText },
+    pickup: toPickup(row),
+    drop: toDrop(row),
     distanceMeters: row.distanceMeters,
     fare: row.fare,
     isOutOfZone: row.isOutOfZone,

@@ -36,7 +36,7 @@ describe('Buat order: rute, layanan, dan jadwal (e2e)', () => {
       expect((res.body as OrderBody).data).toMatchObject({
         fare: 22_500,
         distanceMeters: 8_000,
-        pickup: { landmarkId: null, text: 'Warung Bu Ani', zoneId },
+        pickup: { landmarkId: null, text: 'Warung Bu Ani', zoneId, lat: null, lng: null },
       });
     });
 
