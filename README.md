@@ -281,7 +281,8 @@ Skrip memeriksa disk/RAM, menulis ke folder sementara, dan baru menggantikan `os
 Server memakai image dari Docker Hub, jadi kode sumber tidak perlu ada di server (cukup `docker-compose.staging.yml`, `scripts/`, dan `.env.staging`). Dari laptop, setelah `docker login` (access token read & write) dan semua perubahan di-commit:
 
 ```bash
-./scripts/docker-push.sh               # build linux/amd64 + push: tag <versi>, sha-<commit>, latest
+./scripts/docker-push.sh               # build linux/arm64 + push: tag <versi>, sha-<commit>, latest
+PLATFORM=linux/amd64 ./scripts/docker-push.sh  # untuk server Intel/AMD
 ./scripts/docker-push.sh --build-only  # hanya build ke Docker lokal, tanpa push
 ```
 

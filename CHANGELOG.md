@@ -18,6 +18,7 @@ Perubahan yang **merusak kontrak API** juga wajib dicatat di `../ojek-desa-docs/
 
 ### Changed
 
+- `scripts/docker-push.sh` membangun `linux/arm64` secara bawaan (sebelumnya `linux/amd64`), menyesuaikan server Oracle Cloud Ampere. Server Intel/AMD: `PLATFORM=linux/amd64`. Push berikutnya dengan versi yang sama menimpa tag `amd64` lama di Docker Hub.
 - `.env.staging.example`: `ROUTING_BASE_URL` berisi gateway peta `https://maps.ekanovation.my.id` (sebelumnya placeholder `.example` yang lolos validasi tetapi gagal saat hitung ulang jarak). Komentarnya menegaskan nilai ini alamat dasar tanpa path.
 - `docker-compose.staging.yml`: layanan `api` meneruskan `ROUTING_PROVIDER` (bawaan `maps`) dan `ROUTING_BASE_URL` (bawaan `https://maps.ekanovation.my.id`) secara eksplisit, supaya `.env.staging` lama yang belum memuat `ROUTING_*` tidak jatuh ke OSRM demo publik (bawaan kode, profil mobil). Tidak mengubah image; berkas compose tidak ikut ke image.
 - `.dockerignore`: `.env.example` dan `.env.staging.example` tidak lagi dikecualikan dari pengabaian, jadi tidak ikut ke build context. Image `migrate` dibangun dari tahap `build` yang menjalankan `COPY . .`, sehingga berkas contoh yang sempat terisi nilai asli bisa tertanam di image publik di Docker Hub. Image tidak membutuhkan berkas itu. Nilai asli disimpan di `.env.staging` (diabaikan git).

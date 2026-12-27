@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Bangun image API dan migrasi untuk server amd64, lalu kirim ke Docker Hub.
+# Bangun image API dan migrasi untuk server arm64 (Oracle Cloud Ampere), lalu kirim ke Docker Hub.
 #
 #   docker login                      # sekali, dengan access token (read & write)
 #   ./scripts/docker-push.sh          # build + push
 #   ./scripts/docker-push.sh --build-only   # build saja ke Docker lokal, tanpa push
 #
-# Variabel opsional: DOCKERHUB_NAMESPACE (bawaan putubagus13), PLATFORM (bawaan linux/amd64),
-# ALLOW_DIRTY=1 (izinkan perubahan yang belum di-commit).
+# Variabel opsional: DOCKERHUB_NAMESPACE (bawaan putubagus13), PLATFORM (bawaan linux/arm64; isi
+# linux/amd64 untuk server Intel/AMD), ALLOW_DIRTY=1 (izinkan perubahan yang belum di-commit).
 #
 # Tag per image: versi dari package.json, sha-<commit>, dan latest. Server sebaiknya memakai tag
 # versi/sha supaya rollback bisa menunjuk ke tag lama; `latest` hanya kemudahan.
@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NAMESPACE="${DOCKERHUB_NAMESPACE:-putubagus13}"
-PLATFORM="${PLATFORM:-linux/amd64}"
+PLATFORM="${PLATFORM:-linux/arm64}"
 BUILD_ONLY=0
 [ "${1:-}" = "--build-only" ] && BUILD_ONLY=1
 
